@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电动工具知识图谱</title>
+<link rel="stylesheet" href="assets/style.css?v=20261218">
+</head>
+<body>
+<div id="app">
+  <!-- 顶栏 -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="logo">
+        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-label="电动工具">
+          <defs>
+            <linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/>
+            </linearGradient>
+          </defs>
+          <!-- 夹头与钻头 -->
+          <path d="M5 24 L15 24 M5 30 L15 30 M3 27 L7 27" stroke="url(#lg)" stroke-width="3" stroke-linecap="round"/>
+          <!-- 机身 -->
+          <path d="M15 19 h32 a6 6 0 0 1 6 6 v4 a6 6 0 0 1 -6 6 h-32 z" fill="url(#lg)"/>
+          <!-- 散热槽 -->
+          <path d="M40 21 v13 M46 21 v13" stroke="#0d1117" stroke-width="2" opacity=".45"/>
+          <!-- 手柄 -->
+          <path d="M30 35 l-4 17 a3 3 0 0 0 3 3 h11 a3 3 0 0 0 3 -3 l3 -17 z" fill="url(#lg)"/>
+          <!-- 扳机 -->
+          <path d="M27 40 h6" stroke="#0d1117" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+          <!-- 电池包 -->
+          <path d="M27 55 h14 v5 h-14 z" fill="#38bdf8"/>
+        </svg>
+      </span>
+      <div>
+        <h1>电动工具知识图谱</h1>
+        <p class="sub">实体 · 关系 · 结构 · 功能 —— 从一个节点无限探索</p>
+      </div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" type="text" placeholder="搜索型号 / 品牌 / 标准号 / 零部件 / 知识点…" autocomplete="off">
+      <div id="search-drop" class="search-drop"></div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-reset" title="回到初始视图">⟲ 重置</button>
+      <button id="btn-expand-all" title="展开所有可见节点的邻居">⊕ 展开邻居</button>
+      <button id="btn-fit" title="适应画布">⤢ 适应</button>
+    </div>
+  </header>
+
+  <div id="main">
+    <!-- 左侧筛选栏 -->
+    <aside id="sidebar">
+      <div class="panel">
+        <div class="panel-h">图谱概览</div>
+        <div class="stat-row"><span>节点</span><b id="stat-nodes">—</b></div>
+        <div class="stat-row"><span>关系</span><b id="stat-edges">—</b></div>
+        <div class="stat-line" id="meta-info">加载中…</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-h">节点类型 <span class="hint">点击聚焦</span></div>
+        <div id="type-list" class="type-list"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-h">图例说明</div>
+        <div id="legend" class="legend"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-h">操作提示</div>
+        <ul class="tips">
+          <li>拖拽节点可移动，拖拽空白处平移画布</li>
+          <li>滚轮缩放，<b>双击节点</b>展开其邻居</li>
+          <li>单击节点查看属性，右键节点收起邻居</li>
+          <li>搜索框支持型号、标准、零部件、知识点</li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- 画布 -->
+    <div id="canvas-wrap">
+      <canvas id="graph"></canvas>
+      <div id="zoom-badge" class="zoom-badge">100%</div>
+      <div id="loading" class="loading">正在加载图谱数据…</div>
+      <div id="toolbar" class="canvas-toolbar">
+        <button id="zin" title="放大">＋</button>
+        <button id="zout" title="缩小">－</button>
+        <button id="zfit" title="适应">⛶</button>
+      </div>
+    </div>
+
+    <!-- 右侧属性面板 -->
+    <aside id="detail" class="detail hidden">
+      <div class="detail-h">
+        <span id="detail-type" class="detail-type"></span>
+        <button id="detail-close">×</button>
+      </div>
+      <h2 id="detail-name"></h2>
+      <div id="detail-img" class="detail-img"></div>
+      <p id="detail-desc" class="detail-desc"></p>
+      <div id="detail-props" class="detail-props"></div>
+      <div class="detail-h2">关系 <span id="rel-count" class="hint"></span></div>
+      <div id="detail-rels" class="detail-rels"></div>
+      <button id="detail-focus" class="focus-btn">⊕ 聚焦此节点（展开邻居）</button>
+    </aside>
+  </div>
+</div>
+<script src="assets/app.js?v=20261218"></script>
+</body>
+</html>

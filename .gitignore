@@ -1,0 +1,8 @@
+# 本地预览 / 临时产物
+shot.png
+*.tmp
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.playwright/

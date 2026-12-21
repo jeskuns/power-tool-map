@@ -39,6 +39,8 @@ let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null;
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
+// 图片内嵌分片：路径索引 + 分片缓存
+let imgIndex={}, shardCache={}, shardLoading={};
 let hoverId=null, selectedId=null;
 let dragNode=null, panning=false, lastX=0, lastY=0;
 let raf=null, alpha=1;
@@ -51,6 +53,8 @@ async function init(){
   resize();
   window.addEventListener('resize', resize);
   bindUI();
+  // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
+  fetch('data/images/index.json?v=20261221').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
     const resp = await fetch('data/graph.json?v=20261218b');
     const total = +(resp.headers.get('Content-Length')||0);
@@ -342,14 +346,31 @@ function shade(hex,amt){
   const f=x=>Math.max(0,Math.min(255,Math.round(x+(amt>0?(255-x)*amt:x*amt))));
   return '#'+[f(r),f(g),f(b)].map(v=>v.toString(16).padStart(2,'0')).join('');
 }
+// 按需取图片 dataURI：命中分片则返回；未加载则触发分片 fetch 并返回 null（下次重试）
+function getImgSrc(path){
+  const meta = imgIndex[path];
+  if(!meta) return path;                    // 索引外（兼容旧路径/无内嵌图）直接回退
+  const shard = meta[0];
+  if(shardCache[shard]) return shardCache[shard][path] || null;
+  if(!shardLoading[shard]){
+    shardLoading[shard]=true;
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261221';
+    fetch('data/images/'+shardFile)
+      .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
+      .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});
+  }
+  return null;
+}
 function loadImages(){
   visible.forEach(id=>{
     const n=byId[id];
     if(n?.img && !imgCache[id] && !imgCache['err_'+id]){
+      const src=getImgSrc(n.img);
+      if(!src) return;                      // 分片尚未就绪，下个周期再试
       const im=new Image();
       im.onload=()=>{imgCache[id]=im;kick();};
       im.onerror=()=>{imgCache['err_'+id]=true;};
-      im.src=n.img;
+      im.src=src;
     }
   });
 }
@@ -485,8 +506,12 @@ function select(id){
   document.getElementById('detail-name').textContent=n.n||'';
   const imgBox=document.getElementById('detail-img');
   if(n.img){
-    imgBox.innerHTML=`<img src="${esc(n.img)}" onerror="this.parentNode.style.display='none'">`;
-    imgBox.style.display='block';
+    const fillImg=()=>{ const src=getImgSrc(n.img); if(src) imgBox.innerHTML=`<img src="${src}" onerror="this.parentNode.style.display='none'">`; };
+    fillImg();
+    if(!imgBox.innerHTML){ // 分片未就绪，短暂轮询等待
+      imgBox.style.display='none';
+      let tries=0; const t=setInterval(()=>{ fillImg(); if(imgBox.innerHTML||++tries>40){clearInterval(t);} },250);
+    }else imgBox.style.display='block';
   }else{imgBox.innerHTML='';imgBox.style.display='none';}
   document.getElementById('detail-desc').textContent=n.d||'';
   // 属性

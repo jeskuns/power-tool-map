@@ -24,12 +24,19 @@
 电动工具知识图谱/
 ├── index.html              可视化主页面（零依赖 Canvas 力导向）
 ├── assets/
-│   ├── app.js              图引擎：布局/交互/搜索/属性面板
-│   ├── style.css           样式
-│   └── thumbs/p/           型号产品缩略图（自包含，12790 张）
-├── data/graph.json         三元组数据 {meta,nodes,edges}  约 15MB（全量）
-└── _脚本/build_graph.py    重建脚本
+│   ├── app.js              图引擎：布局/交互/搜索/属性面板/按需图片加载
+│   └── style.css           样式
+├── data/
+│   ├── graph.json          三元组数据 {meta,nodes,edges}  约 16MB（全量）
+│   └── images/             图片以 base64 内嵌分片（避免 1.6 万物理文件撞 Pages 上限）
+│       ├── index.json      路径→分片号映射（0.8MB，首屏加载）
+│       └── shard_00..06.json  图片分片，每片 ≤18MB，按需 fetch
+└── _脚本/
+    ├── build_graph.py      图谱重建脚本
+    └── embed_images.py     图片内嵌分片重建脚本
 ```
+
+图片不再以物理文件存放：`build_graph.py` 产出节点里的 `img` 字段仍是相对路径，`embed_images.py` 把这些图读成 base64 写进分片；前端 `getImgSrc()` 按路径索引懒加载对应分片，不阻塞首屏。原先物理目录 `assets/thumbs/` 已删除。
 
 ## 统计
 
@@ -40,10 +47,11 @@
 
 ```bash
 cd 电动工具知识图谱
-python _脚本/build_graph.py
+python _脚本/build_graph.py        # 1) 重建图谱 → data/graph.json
+python _脚本/embed_images.py       # 2) 重建图片分片 → data/images/
 ```
 
-脚本从兄弟目录读取六库查询数据，融合技术知识层，输出 `data/graph.json`。型号数量由脚本内 `MODEL_LIMIT` 控制（当前全量约 1.98 万条）。
+`build_graph.py` 从兄弟目录读取六库查询数据，融合技术知识层，输出 `data/graph.json`；型号数由 `MODEL_LIMIT` 控制（当前全量约 1.98 万条）。随后 `embed_images.py` 读取 graph.json 中所有 `img` 路径对应的物理图（须先重建物理缩略图库），base64 编码切成 ≤18MB 分片并生成索引。构建顺序固定：先图谱、后图片分片。
 
 ## 本地预览
 

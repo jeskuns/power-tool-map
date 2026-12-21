@@ -1,5 +1,10 @@
 # 电动工具知识图谱
 
+- **项目名 / 部署名**：`power-tool-map`（不得改成 `power-tools-kg`、`power-tool-kb` 等别名）
+- **线上地址**：https://power-tool-map.pages.dev/
+- **GitHub 仓库**：https://github.com/jeskuns/power-tool-map.git
+- **本地目录**：`company/power-tool-map/`
+
 以「实体—关系—实体」三元组组织的电动工具知识图谱，含可视化探索页面。
 
 ## 数据来源
@@ -21,7 +26,7 @@
 ## 目录结构
 
 ```
-电动工具知识图谱/
+power-tool-map/
 ├── index.html              可视化主页面（零依赖 Canvas 力导向）
 ├── assets/
 │   ├── app.js              图引擎：布局/交互/搜索/属性面板/按需图片加载
@@ -46,7 +51,7 @@
 ## 重建数据
 
 ```bash
-cd 电动工具知识图谱
+cd power-tool-map
 python _脚本/build_graph.py        # 1) 重建图谱 → data/graph.json
 python _脚本/embed_images.py       # 2) 重建图片分片 → data/images/
 ```
@@ -56,7 +61,7 @@ python _脚本/embed_images.py       # 2) 重建图片分片 → data/images/
 ## 本地预览
 
 ```bash
-cd 电动工具知识图谱
+cd power-tool-map
 python -m http.server 8899
 # 浏览器打开 http://127.0.0.1:8899/
 ```

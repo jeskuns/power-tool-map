@@ -320,32 +320,49 @@ for r in rows_sorted:
         if fid in nodes: add_edge(mid, '实现功能', fid)
 
 # ---------------------------------------------------------------- 5. 标准
+# 用户口径（2026-12-22）：只保留可提取标准号的真正标准实体；管理文档、目录清单、
+# 跨域介绍不进图谱。源库 n=标准号、t=文档标题，同一标准号的多份文档归并为一个节点。
 stds = loadjs('电动工具测试标准与认证知识库/查询数据/standards.js', 'stds')
+STD_NUM_PAT = re.compile(
+    r'(?:GB/T|GB|IEC|EN|ISO|CISPR|UL|JB/T|JB|SJ/T|QB/T|VDE|CSA|ANSI|QJFF|QT|ATEX|IECEx)\s*[-]?\s*\d[\d\.\-A-Za-z/]*',
+    re.I)
+def norm_std_key(s):
+    return re.sub(r'\s+', '', s).upper().replace('.', '-')
+
+std_docs = defaultdict(list)
+std_labels = {}
 for r in stds.get('rows', []):
-    t = r.get('t','')
-    if not t: continue
-    y = r.get('y','')
-    sid = add_node(nid('std', t), 'Standard', t, '标准',
-                   (r.get('c','')+' '+str(r.get('pg',''))).strip(),
-                   props=dict(cat=r.get('c',''), year=y, status=r.get('s',''),
-                              doc_name=r.get('n',''), pages=str(r.get('pg','')),
-                              format=r.get('ol',''),
-                              path=r.get('md','') or r.get('o','')))
-    # 按标准库真实目录分类建 StdCatalog 节点，根 → 标准分类 → 标准文档
-    # 文件系统目录残留不是知识分类：归并到有意义的名称
-    cat = r.get('c','') or '未分类'
-    if cat == '(根目录)': cat = '标准库目录与索引'
-    elif cat == '新': cat = '其它标准'
-    scid = add_node(nid('stdcat', cat), 'StdCatalog', cat, '标准分类',
-                    '标准与认证知识库目录分类')
-    add_edge(nid('root','tool'), '包含标准分类', scid)
-    add_edge(scid, '收录标准', sid)
-# 标准号 -> 知识点依据 关联后面处理
+    nm = (r.get('n') or '').strip()
+    ti = (r.get('t') or '').strip()
+    mm = STD_NUM_PAT.search(nm) or (STD_NUM_PAT.search(ti) if len(ti) <= 80 else None)
+    if not mm: continue
+    code = re.sub(r'\s+', ' ', mm.group(0)).strip()
+    k = norm_std_key(code)
+    std_docs[k].append(r)
+    std_labels.setdefault(k, code)
+
+for k, rs in std_docs.items():
+    code = std_labels[k]
+    r = rs[0]
+    titles = '；'.join(dict.fromkeys((x.get('t') or '').strip() for x in rs
+                                    if (x.get('t') or '').strip()
+                                    and not (x.get('t') or '').strip().isdigit()))[:160]
+    add_node(nid('std', code), 'Standard', code, '标准',
+             titles or (r.get('c','') + ' 标准'),
+             props=dict(cat=r.get('c',''), year=r.get('y',''), status=r.get('s',''),
+                        doc_name=titles, doc_count=len(rs),
+                        pages=str(r.get('pg','')), format=r.get('ol',''),
+                        path=r.get('md','') or r.get('o','')))
+# 标准号 -> 知识点/用例依据 关联后面处理（无年份号作兜底）
 std_by_num = {}
-for id,n in nodes.items():
-    if n['t']=='Standard':
-        for mm in re.findall(r'(?:GB\/T|GB|IEC|EN|ISO|CISPR|UL)\s*[\d\.]+(?:-\d+)?', n['n']):
-            std_by_num[mm.replace(' ','')] = id
+for id, n in nodes.items():
+    if n['t'] == 'Standard':
+        for mm in re.findall(r'(?:GB/T|GB|IEC|EN|ISO|CISPR|UL|JB/T|JB|QJFF|QT)\s*[\d\.]+(?:-\d+)?', n['n']):
+            key = mm.replace(' ', '')
+            std_by_num[key] = id
+            std_by_num[norm_std_key(mm)] = id
+            std_by_num.setdefault(re.sub(r'-\d{4}$', '', key), id)
+            std_by_num.setdefault(re.sub(r'-\d{4}$', '', norm_std_key(mm)), id)
 
 # ---------------------------------------------------------------- 6. 测试项目（来自测试记录+测试用例）
 recs = loadjs('电动工具测试记录知识库/查询数据/records.js', 'records')

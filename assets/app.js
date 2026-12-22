@@ -56,7 +56,7 @@ async function init(){
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
   fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261218b');
+    const resp = await fetch('data/graph.json?v=20261221c');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){

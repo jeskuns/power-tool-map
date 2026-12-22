@@ -8,7 +8,8 @@ import json, os, re, glob, hashlib
 from collections import Counter, defaultdict
 
 ROOT = r'c:\Users\Administrator\Documents\lifeOS\数字化\电动工具知识库'
-OUT  = os.path.join(ROOT, '电动工具知识图谱')
+# 产出到本脚本所在的正式项目目录（company/power-tool-map），不是老拷贝目录
+OUT  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(OUT, 'data')
 os.makedirs(DATA, exist_ok=True)
 
@@ -390,6 +391,14 @@ for e in edges:
     k=(e['s'],e['r'],e['t'])
     if k not in seen: seen.add(k); uniq.append(e)
 edges=uniq
+
+# ---------------------------------------------------------------- 10.5 关系补全（根节点 + 知识点互连）
+# 见 _脚本/relations.py：根节点连顶层概念、知识点按同依据标准/同领域关键词互连
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from relations import augment_relations as _augment
+_n_added = _augment(nodes, edges)
+print('关系补全新增边:', _n_added)
 
 meta = dict(name='电动工具知识图谱', build='2026-12-18',
             source='电动工具知识库六库 + 技术知识层(联网核对)',

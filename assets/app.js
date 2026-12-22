@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 
-// 类型配色 / 形状
+// 类型形状与基础尺寸（颜色由主题调色板决定）
 const TYPE_STYLE = {
   Root:        {c:'#f59e0b', r:22, s:'star'},
   PartGroup:   {c:'#fb923c', r:14, s:'circle'},
@@ -25,20 +25,56 @@ const TYPE_STYLE = {
   KnowledgePoint:{c:'#e879f9', r:7, s:'circle'},
   KPDomain:    {c:'#a21caf', r:10, s:'circle'},
   StdCatalog:  {c:'#c4b5fd', r:11, s:'diamond'},
-  EqCategory:  {c:'#64748b', r:11, s:'diamond'}
+  EqCategory:  {c:'#64748b', r:11, s:'diamond'},
+  Material:    {c:'#fbbf24', r:10, s:'diamond'},
+  FailureMode: {c:'#ef4444', r:10, s:'circle'}
 };
+// 三套配色：暗色 / 亮色 / 彩色
+const PALETTES = {
+  dark: {},
+  light: {
+    Root:'#d97706',PartGroup:'#ea580c',Part:'#c2410c',Function:'#0891b2',Motion:'#0e7490',
+    Principle:'#7c3aed',SafetyClass:'#db2777',PowerSource:'#15803d',UseDomain:'#0f766e',
+    Brand:'#0369a1',Company:'#4f46e5',Category:'#a16207',Model:'#2563eb',Standard:'#9333ea',
+    TestItem:'#059669',TestCase:'#047857',FailureCase:'#dc2626',Equipment:'#475569',
+    KnowledgePoint:'#a21caf',KPDomain:'#86198f',StdCatalog:'#6d28d9',EqCategory:'#334155',
+    Material:'#b45309',FailureMode:'#b91c1c'
+  },
+  color: {
+    Root:'#ff3d00',PartGroup:'#ff7043',Part:'#ff9e2c',Function:'#00e5ff',Motion:'#26c6da',
+    Principle:'#b388ff',SafetyClass:'#ff4081',PowerSource:'#00e676',UseDomain:'#1de9b6',
+    Brand:'#29b6f6',Company:'#7c4dff',Category:'#ffee58',Model:'#448aff',Standard:'#ea80fc',
+    TestItem:'#69f0ae',TestCase:'#00bfa5',FailureCase:'#ff5252',Equipment:'#b0bec5',
+    KnowledgePoint:'#f50057',KPDomain:'#d500f9',StdCatalog:'#e040fb',EqCategory:'#78909c',
+    Material:'#ffca28',FailureMode:'#ff1744'
+  }
+};
+for(const t in TYPE_STYLE) PALETTES.dark[t] = TYPE_STYLE[t].c;
+const THEME_CANVAS = {
+  dark:  {edge:'rgba(120,140,170,.22)',edgeHi:'rgba(245,158,11,.9)',labelBg:'rgba(13,17,23,.74)',
+          labelHiBg:'rgba(13,17,23,.94)',labelText:'rgba(225,235,248,.92)',labelHi:'#fbbf24',
+          imgBg:'#f4f7fc',imgModelBg:'#0d1117'},
+  light: {edge:'rgba(71,85,105,.22)',edgeHi:'rgba(217,119,6,.95)',labelBg:'rgba(255,255,255,.88)',
+          labelHiBg:'rgba(255,255,255,.98)',labelText:'#1e293b',labelHi:'#b45309',
+          imgBg:'#ffffff',imgModelBg:'#ffffff'},
+  color: {edge:'rgba(124,58,237,.2)',edgeHi:'rgba(225,29,72,.9)',labelBg:'rgba(255,255,255,.9)',
+          labelHiBg:'rgba(255,255,255,.99)',labelText:'#2b1742',labelHi:'#e11d48',
+          imgBg:'#ffffff',imgModelBg:'#ffffff'}
+};
+let theme = 'dark';
 const TYPE_LABEL = {
   Root:'根',PartGroup:'零部件系统',Part:'零部件',Function:'功能',Motion:'运动方式',
   Principle:'技术原理',SafetyClass:'防护等级',PowerSource:'动力源',UseDomain:'用途领域',
   Brand:'品牌',Company:'集团',Category:'品类',Model:'型号',Standard:'标准',
   TestItem:'测试项目',TestCase:'测试用例',FailureCase:'失效案例',Equipment:'设备',
-  KnowledgePoint:'知识点',KPDomain:'知识点领域',StdCatalog:'标准分类',EqCategory:'设备类别'
+  KnowledgePoint:'知识点',KPDomain:'知识点领域',StdCatalog:'标准分类',EqCategory:'设备类别',
+  Material:'材料',FailureMode:'失效模式'
 };
 const CORE_TYPES = ['Root','PartGroup','Part','Function','Motion','Principle',
   'SafetyClass','PowerSource','UseDomain','Category','Brand','Company','TestItem','KPDomain',
-  'StdCatalog','EqCategory'];
+  'StdCatalog','EqCategory','Material','FailureMode'];
 
-let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null;
+let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
@@ -55,11 +91,12 @@ async function init(){
   ctx = canvas.getContext('2d');
   resize();
   window.addEventListener('resize', resize);
+  if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
   fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261222a');
+    const resp = await fetch('data/graph.json?v=20261222c');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -81,12 +118,12 @@ async function init(){
     return;
   }
   indexGraph();
-  document.getElementById('stat-nodes').textContent = G.meta.nodes.toLocaleString();
-  document.getElementById('stat-edges').textContent = G.meta.edges.toLocaleString();
+  applyTheme(loadTheme());
+  animateNumber(document.getElementById('stat-nodes'), G.meta.nodes);
+  animateNumber(document.getElementById('stat-edges'), G.meta.edges);
+  buildMiniStats();
   document.getElementById('meta-info').textContent =
-    `型号 ${G.meta.types.Model||0} · 标准 ${G.meta.types.Standard||0} · 知识点 ${G.meta.types.KnowledgePoint||0} · 零部件 ${G.meta.types.Part||0}`;
-  buildTypeList();
-  buildLegend();
+    `${Object.keys(G.meta.types).length} 类实体 · ${Object.keys(G.meta.rels).length} 种关系 · 全图零孤立`;
   resetView();
   document.getElementById('loading').classList.add('hide');
 }
@@ -102,8 +139,9 @@ function resize(){
 }
 
 function indexGraph(){
-  byId={}; adj={};
-  G.nodes.forEach(n=>{ byId[n.id]=n; adj[n.id]={in:[],out:[]}; n.x=undefined; n.y=undefined; n.vx=0; n.vy=0; });
+  byId={}; adj={}; ROOT_ID=null;
+  G.nodes.forEach(n=>{ byId[n.id]=n; adj[n.id]={in:[],out:[]}; n.x=undefined; n.y=undefined; n.vx=0; n.vy=0;
+    if(n.t==='Root') ROOT_ID=n.id; });
   G.edges.forEach(e=>{
     if(adj[e.s]&&adj[e.t]){ adj[e.s].out.push(e); adj[e.t].in.push(e); }
   });
@@ -116,11 +154,13 @@ function resetView(){
   // 根 + 零部件系统 + 品类 + 品牌 优先，数量过多时按类型裁剪
   trimVisible();
   focusId = nidRoot();
+  tx=0; ty=0; scale=1;
   seedPositions();
+  if(focusId&&byId[focusId]){ byId[focusId].x=W/2; byId[focusId].y=H/2; }
   alpha = 1; kick();
   selectedId=null; document.getElementById('detail').classList.add('hidden');
 }
-function nidRoot(){ return G.nodes.find(n=>n.t==='Root')?.id || null; }
+function nidRoot(){ return ROOT_ID; }
 
 function trimVisible(){
   // 控制初始节点规模：品牌/品类/知识点领域过多时取有代表性的
@@ -146,7 +186,7 @@ function seedPositions(){
   const cx=W/2, cy=H/2;
   visible.forEach(id=>{
     const n=byId[id];
-    if(n.x===undefined){
+    if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
       const a=Math.random()*Math.PI*2, r=40+Math.random()*200;
       n.x=cx+Math.cos(a)*r; n.y=cy+Math.sin(a)*r;
     }
@@ -158,6 +198,12 @@ function seedPositions(){
 function expandNode(id, opts){
   opts=opts||{};
   const n=byId[id]; if(!n) return;
+  // 搜索跳转可能命中尚未定位的节点：先补坐标，避免邻居坐标变 NaN
+  if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
+    const a=Math.random()*Math.PI*2, r=60+Math.random()*140;
+    n.x=W/2+Math.cos(a)*r; n.y=H/2+Math.sin(a)*r;
+  }
+  visible.add(id);
   const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
   let added=0;
   for(const e of inc){
@@ -202,7 +248,7 @@ function updateStat(){
 
 // ---------- 力导向模拟 ----------
 function tick(){
-  const ids=[...visible].filter(id=>byId[id]);
+  const ids=[...visible].filter(id=>byId[id]&&isFinite(byId[id].x)&&isFinite(byId[id].y));
   const k = Math.sqrt((W*H)/Math.max(ids.length,1))*0.82;
   const REP = k*k*1.15;
   // 斥力（O(n²)，节点数控制在 300 内）
@@ -229,9 +275,12 @@ function tick(){
     const fx=dx/d*f, fy=dy/d*f;
     a.vx+=fx;a.vy+=fy;b.vx-=fx;b.vy-=fy;
   });
-  // 向心力
-  const cx=W/2,cy=H/2;
+  // 向心力；根节点额外居中，始终留在视野中心不被挤出
+  const cx=W/2,cy=H/2, rootId=nidRoot();
   ids.forEach(id=>{ const n=byId[id]; n.vx+=(cx-n.x)*0.008; n.vy+=(cy-n.y)*0.008; });
+  if(rootId&&byId[rootId]&&visible.has(rootId)){
+    const r=byId[rootId]; r.vx+=(cx-r.x)*0.12; r.vy+=(cy-r.y)*0.12;
+  }
   // 积分
   ids.forEach(id=>{
     const n=byId[id];
@@ -246,33 +295,42 @@ function kick(){ if(!raf) raf=requestAnimationFrame(loop); }
 function loop(){ tick(); draw(); if(alpha>0.021 || dragNode || panning) raf=requestAnimationFrame(loop); else raf=null; }
 
 // ---------- 绘制 ----------
+// 节点世界半径：按屏幕最小尺寸兜底，缩小时根节点与图片节点仍清晰可点
+function nodeRadius(n){
+  const st=TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'};
+  const active = n.id===selectedId||n.id===hoverId;
+  const minPx = n.t==='Root' ? 15 : (st.img ? 8 : 5);
+  return Math.max(st.r*(n.id===focusId?1.3:1)*(active?1.15:1), minPx/scale);
+}
 function draw(){
+  const tc = THEME_CANVAS[theme];
   ctx.save();
   ctx.clearRect(0,0,W,H);
   ctx.translate(tx,ty); ctx.scale(scale,scale);
-  // 边
-  ctx.lineWidth=1/scale;
+  // 边：缩小时降低透明度，避免连线糊成一片
+  ctx.globalAlpha = Math.min(1, Math.max(.4, scale*1.4));
   G.edges.forEach(e=>{
     if(!visible.has(e.s)||!visible.has(e.t)) return;
     const a=byId[e.s],b=byId[e.t]; if(!a||!b||a.x===undefined||b.x===undefined) return;
     const hi = (hoverId&&(e.s===hoverId||e.t===hoverId)) || (selectedId&&(e.s===selectedId||e.t===selectedId));
-    ctx.strokeStyle = hi? 'rgba(245,158,11,.85)' : 'rgba(120,140,170,.22)';
+    ctx.strokeStyle = hi? tc.edgeHi : tc.edge;
     ctx.lineWidth = (hi?1.8:0.8)/scale;
     ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
   });
+  ctx.globalAlpha = 1;
   // 节点
   const ids=[...visible];
   for(const id of ids){
-    const n=byId[id]; if(!n||n.x===undefined) continue;
+    const n=byId[id]; if(!n||n.x===undefined||!isFinite(n.x)||!isFinite(n.y)) continue;
     const st=TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'};
     const active = id===selectedId||id===hoverId;
-    const r=st.r*(id===focusId?1.3:1)*(active?1.15:1);
+    const r=nodeRadius(n);
     // 图片节点（品牌 logo / 型号产品图）
     if(st.img && n.img && imgCache[id]){
       const isLogo = n.t==='Brand';
       ctx.save();
       ctx.shadowColor=st.c; ctx.shadowBlur=(active?14:6);
-      ctx.fillStyle=isLogo?'#f4f7fc':'#0d1117';
+      ctx.fillStyle=isLogo?tc.imgBg:tc.imgModelBg;
       ctx.beginPath();ctx.arc(n.x,n.y,r+2,0,Math.PI*2);ctx.fill();
       ctx.shadowBlur=0;
       ctx.beginPath();ctx.arc(n.x,n.y,r+2,0,Math.PI*2);ctx.clip();
@@ -291,29 +349,64 @@ function draw(){
     }else{
       drawShape(n.x,n.y,r,st,scale,active);
     }
-    if(id===selectedId||id===hoverId){
-      ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=1.6/scale;
+    if(active){
+      ctx.strokeStyle=theme==='dark'?'rgba(255,255,255,.9)':tc.labelHi;
+      ctx.lineWidth=1.6/scale;
       ctx.beginPath();ctx.arc(n.x,n.y,r+5,0,Math.PI*2);ctx.stroke();
       if(id===selectedId){ // 选中节点外圈脉冲
         ctx.strokeStyle=st.c;ctx.lineWidth=1/scale;ctx.globalAlpha=.5;
         ctx.beginPath();ctx.arc(n.x,n.y,r+9,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
       }
     }
-    // 标签：重要节点 / 悬停 / 放大时显示，带胶囊底
-    if(st.r>=9 || scale>1.3 || id===hoverId || id===selectedId){
-      const full=n.n||'';
-      const label = full.length>14 ? full.slice(0,13)+'…' : full;
-      ctx.font = `${id===hoverId||id===selectedId?12:11}px "Microsoft YaHei",sans-serif`;
-      ctx.textAlign='center';ctx.textBaseline='top';
-      const tw=ctx.measureText(label).width;
-      ctx.fillStyle = id===hoverId||id===selectedId ? 'rgba(13,17,23,.92)':'rgba(13,17,23,.7)';
-      roundRect(ctx,n.x-tw/2-5,n.y+r+2,tw+10,16,5);ctx.fill();
-      ctx.fillStyle = id===hoverId?'#fbbf24':'rgba(225,235,248,.9)';
-      ctx.fillText(label, n.x, n.y+r+4);
-    }
   }
   ctx.restore();
+  drawLabels(tc);
   document.getElementById('zoom-badge').textContent=Math.round(scale*100)+'%';
+}
+// 屏幕空间标签：字号随缩放平滑变化 + 碰撞剔除，杜绝堆叠；根节点优先显示
+function drawLabels(tc){
+  const fontPx = Math.min(15, Math.max(10, 9.5 + scale*2.2));
+  const padX=6, padY=3, boxH=fontPx+padY*2+2;
+  const cands=[];
+  for(const id of visible){
+    const n=byId[id]; if(!n||n.x===undefined||!isFinite(n.x)||!isFinite(n.y)||!n.n) continue;
+    const sx=n.x*scale+tx, sy=n.y*scale+ty;
+    const rs=nodeRadius(n)*scale;
+    if(sx<-80||sx>W+80||sy<-40||sy>H+40) continue;
+    const active=id===selectedId||id===hoverId;
+    const isRoot=n.t==='Root';
+    if(!active&&!isRoot&&id!==focusId){
+      if(scale<.55&&(n.t==='Model'||n.t==='KnowledgePoint')) continue;
+      if(scale<.42&&(n.t==='Standard'||n.t==='TestCase'||n.t==='Equipment')) continue;
+    }
+    let prio=20+(TYPE_STYLE[n.t]?.r||8);
+    if(active) prio=100; else if(isRoot) prio=95; else if(id===focusId) prio=80;
+    cands.push({n,sx,sy,rs,prio,active});
+  }
+  cands.sort((a,b)=>b.prio-a.prio);
+  const placed=[];
+  ctx.save();
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(const c of cands){
+    const full=c.n.n||'';
+    const label=full.length>14?full.slice(0,13)+'…':full;
+    const big=c.active||c.n.t==='Root';
+    ctx.font=`${big?fontPx+1:fontPx}px "Microsoft YaHei",sans-serif`;
+    const tw=ctx.measureText(label).width;
+    const bw=tw+padX*2, bh=boxH+(big?2:0);
+    const bx=c.sx-bw/2, by=c.sy+c.rs+3;
+    let hit=false;
+    for(const p of placed){
+      if(bx<p.x+p.w+3&&bx+bw+3>p.x&&by<p.y+p.h+2&&by+bh+2>p.y){hit=true;break;}
+    }
+    if(hit) continue;
+    placed.push({x:bx,y:by,w:bw,h:bh});
+    ctx.fillStyle=c.active?tc.labelHiBg:tc.labelBg;
+    roundRect(ctx,bx,by,bw,bh,5);ctx.fill();
+    ctx.fillStyle=big?tc.labelHi:tc.labelText;
+    ctx.fillText(label,c.sx,by+bh/2+.5);
+  }
+  ctx.restore();
 }
 function roundRect(c,x,y,w,h,r){
   c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);
@@ -324,8 +417,11 @@ function drawShape(x,y,r,st,sc){
   ctx.save();
   ctx.shadowColor=st.c; ctx.shadowBlur=(r>=10?12:6);
   const g=ctx.createRadialGradient(x-r*0.35,y-r*0.4,r*0.1,x,y,r);
-  g.addColorStop(0,'#ffffff'); g.addColorStop(0.25,st.c); g.addColorStop(1,shade(st.c,-0.35));
-  ctx.fillStyle=g; ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=1.2/sc;
+  g.addColorStop(0,theme==='dark'?'#ffffff':shade(st.c,.72));
+  g.addColorStop(0.25,st.c); g.addColorStop(1,shade(st.c,-0.35));
+  ctx.fillStyle=g;
+  ctx.strokeStyle=theme==='dark'?'rgba(255,255,255,.55)':shade(st.c,.45);
+  ctx.lineWidth=1.2/sc;
   if(st.s==='diamond'){
     ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();
   }else if(st.s==='star'){
@@ -406,7 +502,7 @@ function hitTest(sx,sy){
   let best=null,bd=1e9;
   for(const id of visible){
     const n=byId[id]; if(!n||n.x===undefined)continue;
-    const r=(TYPE_STYLE[n.t]?.r||8)+6;
+    const r=nodeRadius(n)+5/scale;
     const d=(n.x-p.x)**2+(n.y-p.y)**2;
     if(d<r*r && d<bd){bd=d;best=id;}
   }
@@ -454,12 +550,35 @@ function bindUI(){
     if(id) collapseNode(id);
   });
 
+  const toggleSidebar=()=>{
+    document.body.classList.toggle('sidebar-collapsed');
+    requestAnimationFrame(resize); setTimeout(resize,280);
+  };
+  document.getElementById('btn-sidebar').onclick=toggleSidebar;
+  document.getElementById('btn-sidebar-open').onclick=toggleSidebar;
+  document.getElementById('btn-fullscreen').onclick=()=>{
+    if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+    else document.exitFullscreen?.().catch(()=>{});
+  };
+  document.addEventListener('fullscreenchange',()=>{
+    document.getElementById('btn-fullscreen').textContent =
+      document.fullscreenElement ? '⛶ 退出全屏' : '⛶ 全屏';
+    setTimeout(resize,60);
+  });
+  document.querySelectorAll('.theme-switch button').forEach(b=>{
+    b.onclick=()=>applyTheme(b.dataset.theme);
+  });
   document.getElementById('btn-reset').onclick=resetView;
   document.getElementById('btn-expand-all').onclick=expandAll;
   document.getElementById('btn-fit').onclick=fitView;
-  document.getElementById('zin').onclick=()=>zoomAt(1.2,W/2,H/2);
-  document.getElementById('zout').onclick=()=>zoomAt(1/1.2,W/2,H/2);
+  document.getElementById('zin').onclick=()=>zoomAt(1.25,W/2,H/2);
+  document.getElementById('zout').onclick=()=>zoomAt(1/1.25,W/2,H/2);
   document.getElementById('zfit').onclick=fitView;
+  document.getElementById('zroot').onclick=()=>{
+    const rid=nidRoot(); if(!rid) return;
+    if(!visible.has(rid)){ visible.add(rid); seedPositions(); }
+    focusId=rid; centerOn(rid); kick();
+  };
   document.getElementById('detail-close').onclick=()=>{
     document.getElementById('detail').classList.add('hidden');selectedId=null;kick();
   };
@@ -492,9 +611,8 @@ function bindSearch(){
   inp.addEventListener('blur',()=>setTimeout(()=>drop.classList.remove('show'),200));
 }
 function jumpTo(id){
-  if(!visible.has(id)){ expandNode(id); }
-  // 把该节点的直接邻居也加进来，便于理解
-  expandNode(id);
+  // 把该节点及直接邻居加进来并居中，便于理解
+  expandNode(id,{focus:true});
   select(id); focusId=id; centerOn(id); kick();
 }
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -545,21 +663,69 @@ function propLabel(k){
   return m[k]||k;
 }
 
-// ---------- 侧栏 ----------
+// ---------- 主题与侧栏 ----------
+function loadTheme(){
+  try{ const t=localStorage.getItem('ptm-theme'); if(t&&PALETTES[t]) return t; }catch(e){}
+  return 'dark';
+}
+function applyTheme(name){
+  if(!PALETTES[name]) name='dark';
+  theme=name;
+  document.documentElement.dataset.theme=name;
+  for(const t in TYPE_STYLE) TYPE_STYLE[t].c=PALETTES[name][t]||PALETTES.dark[t]||'#888';
+  document.querySelectorAll('.theme-switch button').forEach(b=>
+    b.classList.toggle('active',b.dataset.theme===name));
+  try{ localStorage.setItem('ptm-theme',name); }catch(e){}
+  if(G.meta){ buildTypeList(); buildLegend(); buildMiniStats(false); }
+  draw();
+}
+function animateNumber(el,target,dur=1200){
+  if(!el) return;
+  const from=+(el.dataset.val||0);
+  el.dataset.val=target;
+  const start=performance.now();
+  function step(now){
+    const p=Math.min(1,(now-start)/dur);
+    const e=1-Math.pow(1-p,3);
+    el.textContent=Math.round(from+(target-from)*e).toLocaleString('en-US');
+    if(p<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+const MINI_TYPES=[['Model','型号'],['Standard','标准'],['KnowledgePoint','知识点'],['Part','零部件']];
+function buildMiniStats(anim=true){
+  const box=document.getElementById('mini-stats');
+  box.innerHTML=MINI_TYPES.map(([t,label])=>
+    `<div class="mini-stat" data-type="${t}"><span class="dot" style="background:${TYPE_STYLE[t].c}"></span>`+
+    `<span>${label}</span><b>${(G.meta.types[t]||0).toLocaleString('en-US')}</b></div>`).join('');
+  if(anim) box.querySelectorAll('.mini-stat').forEach((el,i)=>{
+    const b=el.querySelector('b'), t=el.dataset.type;
+    animateNumber(b,G.meta.types[t]||0,900+i*120);
+  });
+}
+function shapeSvg(type,color){
+  const c=color;
+  if(type==='star') return `<svg class="legend-shape" viewBox="0 0 14 14"><path d="M7 0.6 L8.6 4.8 L13 5.1 L9.6 7.8 L10.7 12.2 L7 9.8 L3.3 12.2 L4.4 7.8 L1 5.1 L5.4 4.8 Z" fill="${c}"/></svg>`;
+  if(type==='diamond') return `<svg class="legend-shape" viewBox="0 0 14 14"><path d="M7 1 L13 7 L7 13 L1 7 Z" fill="${c}"/></svg>`;
+  return `<svg class="legend-shape" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="${c}"/></svg>`;
+}
 function buildTypeList(){
   const box=document.getElementById('type-list');
+  box.innerHTML='';
   Object.keys(TYPE_STYLE).forEach(t=>{
     const cnt=G.meta.types[t]||0; if(!cnt)return;
     const el=document.createElement('div');
     el.className='type-chip';
-    el.innerHTML=`<span class="dot" style="background:${TYPE_STYLE[t].c}"></span>${TYPE_LABEL[t]||t}<span class="cnt">${cnt}</span>`;
+    el.innerHTML=`<span class="dot" style="background:${TYPE_STYLE[t].c}"></span>`+
+      `<span class="tn">${TYPE_LABEL[t]||t}</span><span class="cnt">${cnt.toLocaleString('en-US')}</span>`;
+    el.title=`${TYPE_LABEL[t]||t}：${cnt} 个节点，点击聚焦`;
     el.onclick=()=>focusType(t);
     box.appendChild(el);
   });
 }
 function focusType(t){
   const ids=G.nodes.filter(n=>n.t===t).slice(0,30);
-  visible=new Set([nidRoot(),...ids.map(n=>n.id)]);
+  visible=new Set([nidRoot(),...ids.map(n=>n.id)].filter(Boolean));
   // 补充这些节点的直接邻居
   ids.forEach(n=>{ [...(adj[n.id]?.in||[]),...(adj[n.id]?.out||[])].slice(0,6).forEach(e=>{
     const o=e.s===n.id?e.t:e.s; if(visible.size<180) visible.add(o);
@@ -568,11 +734,32 @@ function focusType(t){
 }
 function buildLegend(){
   const box=document.getElementById('legend');
-  const lines=[
-    ['#f59e0b','实体间关系（点击高亮）'],['#22d3ee','功能 → 通过运动方式'],
-    ['#f97316','零部件系统 → 包含部件'],['#c084fc','测试用例/知识点 → 依据标准']
+  const tc=THEME_CANVAS[theme];
+  const shapes=[
+    ['star',TYPE_STYLE.Root.c,'星形：根节点「电动工具」'],
+    ['diamond',TYPE_STYLE.Function.c,'菱形：功能 / 标准分类 / 设备类别 / 材料'],
+    ['circle',TYPE_STYLE.Brand.c,'圆形：其余实体；品牌与型号显示图片']
   ];
-  box.innerHTML=lines.map(l=>`<div><i style="background:${l[0]}"></i>${l[1]}</div>`).join('');
+  const colors=[
+    [TYPE_STYLE.Part.c,'橙系：零部件系统 / 部件'],
+    [TYPE_STYLE.Function.c,'青系：功能 / 运动方式'],
+    [TYPE_STYLE.Principle.c,'紫系：技术原理 / 标准'],
+    [TYPE_STYLE.Model.c,'蓝系：品牌 / 型号 / 集团'],
+    [TYPE_STYLE.TestItem.c,'绿系：测试项目 / 用例 / 设备'],
+    [TYPE_STYLE.KnowledgePoint.c,'粉系：知识点 / 防护等级'],
+    [TYPE_STYLE.FailureMode.c,'红系：典型失效模式 / 失效案例']
+  ];
+  const item=(html,text)=>`<div class="legend-item">${html}<span>${text}</span></div>`;
+  box.innerHTML =
+    `<div class="legend-title">节点形状</div>`+
+    shapes.map(s=>item(shapeSvg(s[0],s[1]),s[2])).join('')+
+    `<div class="legend-title">节点颜色（按类别）</div>`+
+    colors.map(c=>item(`<span class="legend-shape" style="border-radius:50%;background:${c[0]}"></span>`,c[1])).join('')+
+    `<div class="legend-title">连线与标签</div>`+
+    item(`<span class="legend-line"></span>`,'细线：实体间关系')+
+    item(`<span class="legend-line dim" style="border-color:${tc.edgeHi}"></span>`,'高亮线：悬停 / 选中节点的关系')+
+    item(`<span class="legend-shape" style="border-radius:4px;background:${tc.labelBg};border:1px solid ${tc.edgeHi}"></span>`,
+         '标签：随缩放动态调整，自动避让防重叠');
 }
 
 init();

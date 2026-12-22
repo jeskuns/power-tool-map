@@ -4,13 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>电动工具知识图谱</title>
-<link rel="stylesheet" href="assets/style.css?v=20261218">
+<link rel="stylesheet" href="assets/style.css?v=20261222c">
 </head>
 <body>
 <div id="app">
   <!-- 顶栏 -->
   <header id="topbar">
     <div class="brand">
+      <button id="btn-sidebar" class="icon-btn" title="折叠 / 展开左侧栏" aria-label="折叠左侧栏">☰</button>
       <span class="logo">
         <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-label="电动工具">
           <defs>
@@ -42,42 +43,60 @@
       <div id="search-drop" class="search-drop"></div>
     </div>
     <div class="top-actions">
+      <div class="theme-switch" role="group" aria-label="配色主题">
+        <button type="button" data-theme="dark" class="active" title="暗色主题">暗色</button>
+        <button type="button" data-theme="light" title="亮色主题">亮色</button>
+        <button type="button" data-theme="color" title="彩色主题">彩色</button>
+      </div>
       <button id="btn-reset" title="回到初始视图">⟲ 重置</button>
       <button id="btn-expand-all" title="展开所有可见节点的邻居">⊕ 展开邻居</button>
       <button id="btn-fit" title="适应画布">⤢ 适应</button>
+      <button id="btn-fullscreen" title="切换全屏">⛶ 全屏</button>
     </div>
   </header>
 
   <div id="main">
     <!-- 左侧筛选栏 -->
     <aside id="sidebar">
-      <div class="panel">
-        <div class="panel-h">图谱概览</div>
-        <div class="stat-row"><span>节点</span><b id="stat-nodes">—</b></div>
-        <div class="stat-row"><span>关系</span><b id="stat-edges">—</b></div>
+      <div class="panel overview-panel">
+        <div class="panel-h">图谱概览 <span class="hint">实时统计</span></div>
+        <div class="hero-stats">
+          <div class="hero-stat">
+            <div class="hero-num" id="stat-nodes">0</div>
+            <div class="hero-label">知识节点</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-num alt" id="stat-edges">0</div>
+            <div class="hero-label">关联关系</div>
+          </div>
+        </div>
+        <div id="mini-stats" class="mini-stats"></div>
         <div class="stat-line" id="meta-info">加载中…</div>
       </div>
 
       <div class="panel">
-        <div class="panel-h">节点类型 <span class="hint">点击聚焦</span></div>
+        <div class="panel-h">节点类型 <span class="hint">点击聚焦该类</span></div>
         <div id="type-list" class="type-list"></div>
       </div>
 
       <div class="panel">
-        <div class="panel-h">图例说明</div>
+        <div class="panel-h">图例说明 <span class="hint">颜色与形状</span></div>
         <div id="legend" class="legend"></div>
       </div>
 
       <div class="panel">
-        <div class="panel-h">操作提示</div>
+        <div class="panel-h">操作指南</div>
         <ul class="tips">
-          <li>拖拽节点可移动，拖拽空白处平移画布</li>
-          <li>滚轮缩放，<b>双击节点</b>展开其邻居</li>
-          <li>单击节点查看属性，右键节点收起邻居</li>
-          <li>搜索框支持型号、标准、零部件、知识点</li>
+          <li><b>单击节点</b>：右侧查看属性与全部关系</li>
+          <li><b>双击节点</b>：展开它的直接邻居并居中</li>
+          <li><b>右键节点</b>：收起它的可移除邻居</li>
+          <li><b>拖拽节点</b>：手动调整位置；<b>拖拽空白</b>：平移画布</li>
+          <li><b>滚轮 / ＋－</b>：以指针或画布中心缩放视图</li>
+          <li><b>顶部搜索</b>：输入型号、品牌、标准号、知识点后点选跳转</li>
         </ul>
       </div>
     </aside>
+    <div id="sidebar-rail"><button id="btn-sidebar-open" title="展开左侧栏" aria-label="展开左侧栏">☰</button></div>
 
     <!-- 画布 -->
     <div id="canvas-wrap">
@@ -87,7 +106,8 @@
       <div id="toolbar" class="canvas-toolbar">
         <button id="zin" title="放大">＋</button>
         <button id="zout" title="缩小">－</button>
-        <button id="zfit" title="适应">⛶</button>
+        <button id="zfit" title="适应画布">⛶</button>
+        <button id="zroot" title="定位根节点">⌖</button>
       </div>
     </div>
 
@@ -107,6 +127,6 @@
     </aside>
   </div>
 </div>
-<script src="assets/app.js?v=20261222a"></script>
+<script src="assets/app.js?v=20261222c"></script>
 </body>
 </html>

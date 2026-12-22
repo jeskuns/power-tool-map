@@ -29,37 +29,43 @@ const TYPE_STYLE = {
   Material:    {c:'#fbbf24', r:10, s:'diamond'},
   FailureMode: {c:'#ef4444', r:10, s:'circle'}
 };
-// 三套配色：暗色 / 亮色 / 彩色
+// 三套护眼配色：暗色（柔和墨蓝）/ 亮色（暖米纸）/ 彩色（低饱和莫兰迪）
 const PALETTES = {
-  dark: {},
+  dark: {
+    Root:'#d9a758',PartGroup:'#d18a62',Part:'#c97f66',Function:'#6bb3c4',Motion:'#82c3cf',
+    Principle:'#a292c9',SafetyClass:'#c98fa8',PowerSource:'#83b894',UseDomain:'#6eb2a8',
+    Brand:'#79aacb',Company:'#8b9ac9',Category:'#cdb36b',Model:'#7da6cc',Standard:'#ae91c4',
+    TestItem:'#7cb59c',TestCase:'#8ec0aa',FailureCase:'#c97b7b',Equipment:'#98a6b5',
+    KnowledgePoint:'#c28fc0',KPDomain:'#a47dae',StdCatalog:'#9a8bc4',EqCategory:'#8392a2',
+    Material:'#d0b06c',FailureMode:'#c87a7a'
+  },
   light: {
-    Root:'#d97706',PartGroup:'#ea580c',Part:'#c2410c',Function:'#0891b2',Motion:'#0e7490',
-    Principle:'#7c3aed',SafetyClass:'#db2777',PowerSource:'#15803d',UseDomain:'#0f766e',
-    Brand:'#0369a1',Company:'#4f46e5',Category:'#a16207',Model:'#2563eb',Standard:'#9333ea',
-    TestItem:'#059669',TestCase:'#047857',FailureCase:'#dc2626',Equipment:'#475569',
-    KnowledgePoint:'#a21caf',KPDomain:'#86198f',StdCatalog:'#6d28d9',EqCategory:'#334155',
-    Material:'#b45309',FailureMode:'#b91c1c'
+    Root:'#a8742c',PartGroup:'#b36a45',Part:'#a95f45',Function:'#3d8a9c',Motion:'#4b98a4',
+    Principle:'#7b6aa8',SafetyClass:'#a86b85',PowerSource:'#52875e',UseDomain:'#438a7f',
+    Brand:'#457d9e',Company:'#5d6ea8',Category:'#9c7d30',Model:'#4d79a8',Standard:'#84659e',
+    TestItem:'#4b8a72',TestCase:'#5e9b83',FailureCase:'#b35e5e',Equipment:'#6b7a8a',
+    KnowledgePoint:'#9a6498',KPDomain:'#825b8e',StdCatalog:'#7365a6',EqCategory:'#617082',
+    Material:'#9c7a35',FailureMode:'#ad5b5b'
   },
   color: {
-    Root:'#ff3d00',PartGroup:'#ff7043',Part:'#ff9e2c',Function:'#00e5ff',Motion:'#26c6da',
-    Principle:'#b388ff',SafetyClass:'#ff4081',PowerSource:'#00e676',UseDomain:'#1de9b6',
-    Brand:'#29b6f6',Company:'#7c4dff',Category:'#ffee58',Model:'#448aff',Standard:'#ea80fc',
-    TestItem:'#69f0ae',TestCase:'#00bfa5',FailureCase:'#ff5252',Equipment:'#b0bec5',
-    KnowledgePoint:'#f50057',KPDomain:'#d500f9',StdCatalog:'#e040fb',EqCategory:'#78909c',
-    Material:'#ffca28',FailureMode:'#ff1744'
+    Root:'#d48a6a',PartGroup:'#dd9b72',Part:'#e2b07a',Function:'#6bb8c4',Motion:'#7fc9cf',
+    Principle:'#a796cf',SafetyClass:'#d994b0',PowerSource:'#8fbe92',UseDomain:'#7cc2b2',
+    Brand:'#7ab0d4',Company:'#949bd0',Category:'#dcc47a',Model:'#8aaad8',Standard:'#c39ad4',
+    TestItem:'#87c2a5',TestCase:'#9ccdb5',FailureCase:'#d98c8c',Equipment:'#a9b4c0',
+    KnowledgePoint:'#d294c4',KPDomain:'#b989c8',StdCatalog:'#b3a2d8',EqCategory:'#96a3b2',
+    Material:'#d6b884',FailureMode:'#d78787'
   }
 };
-for(const t in TYPE_STYLE) PALETTES.dark[t] = TYPE_STYLE[t].c;
 const THEME_CANVAS = {
-  dark:  {edge:'rgba(120,140,170,.22)',edgeHi:'rgba(245,158,11,.9)',labelBg:'rgba(13,17,23,.74)',
-          labelHiBg:'rgba(13,17,23,.94)',labelText:'rgba(225,235,248,.92)',labelHi:'#fbbf24',
-          imgBg:'#f4f7fc',imgModelBg:'#0d1117'},
-  light: {edge:'rgba(71,85,105,.22)',edgeHi:'rgba(217,119,6,.95)',labelBg:'rgba(255,255,255,.88)',
-          labelHiBg:'rgba(255,255,255,.98)',labelText:'#1e293b',labelHi:'#b45309',
-          imgBg:'#ffffff',imgModelBg:'#ffffff'},
-  color: {edge:'rgba(124,58,237,.2)',edgeHi:'rgba(225,29,72,.9)',labelBg:'rgba(255,255,255,.9)',
-          labelHiBg:'rgba(255,255,255,.99)',labelText:'#2b1742',labelHi:'#e11d48',
-          imgBg:'#ffffff',imgModelBg:'#ffffff'}
+  dark:  {edge:'rgba(150,164,181,.16)',edgeHi:'rgba(217,167,88,.85)',labelBg:'rgba(28,36,46,.82)',
+          labelHiBg:'rgba(34,43,54,.95)',labelText:'rgba(217,225,234,.9)',labelHi:'#e3bc7a',
+          imgBg:'#f4f6f8',imgModelBg:'#1b222c',glow:3},
+  light: {edge:'rgba(90,102,118,.18)',edgeHi:'rgba(181,122,52,.85)',labelBg:'rgba(251,249,245,.9)',
+          labelHiBg:'rgba(255,253,249,.97)',labelText:'#3b4854',labelHi:'#a8742c',
+          imgBg:'#fffdf9',imgModelBg:'#fffdf9',glow:0},
+  color: {edge:'rgba(110,125,145,.16)',edgeHi:'rgba(192,107,120,.85)',labelBg:'rgba(250,251,252,.9)',
+          labelHiBg:'rgba(255,255,255,.97)',labelText:'#35404f',labelHi:'#c06b78',
+          imgBg:'#ffffff',imgModelBg:'#ffffff',glow:0}
 };
 let theme = 'dark';
 const TYPE_LABEL = {
@@ -96,7 +102,7 @@ async function init(){
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
   fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261222c');
+    const resp = await fetch('data/graph.json?v=20261222d');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -325,9 +331,10 @@ function draw(){
     const st=TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'};
     const active = id===selectedId||id===hoverId;
     const r=nodeRadius(n);
-    // 图片节点（品牌 logo / 型号产品图）
-    if(st.img && n.img && imgCache[id]){
-      const isLogo = n.t==='Brand';
+    // 图片节点（品牌 logo / 型号图 / 类别 SVG 图标）；非圆形保留星形/菱形外轮廓
+    if(imgCache[id] && st.s==='circle'){
+      const hasPhoto = !!(n.img && imgIndex[n.img]);
+      const isLogo = !hasPhoto || n.t==='Brand';
       ctx.save();
       ctx.shadowColor=st.c; ctx.shadowBlur=(active?14:6);
       ctx.fillStyle=isLogo?tc.imgBg:tc.imgModelBg;
@@ -335,7 +342,7 @@ function draw(){
       ctx.shadowBlur=0;
       ctx.beginPath();ctx.arc(n.x,n.y,r+2,0,Math.PI*2);ctx.clip();
       const im=imgCache[id], iw=im.width||1, ih=im.height||1, ratio=iw/ih;
-      if(!isLogo || (ratio>0.85 && ratio<1.18)){
+      if(!hasPhoto || !isLogo || (ratio>0.85 && ratio<1.18)){
         const side=Math.min(iw,ih), sx=(iw-side)/2, sy=(ih-side)/2;
         ctx.drawImage(im,sx,sy,side,side,n.x-r-1,n.y-r-1,(r+1)*2,(r+1)*2);
       }else{
@@ -348,6 +355,10 @@ function draw(){
       ctx.beginPath();ctx.arc(n.x,n.y,r+1,0,Math.PI*2);ctx.stroke();
     }else{
       drawShape(n.x,n.y,r,st,scale,active);
+      if(imgCache[id] && st.s!=='circle'){ // 星形/菱形内嵌类别图标徽章
+        const d=r*1.05;
+        ctx.drawImage(imgCache[id],n.x-d/2,n.y-d/2,d,d);
+      }
     }
     if(active){
       ctx.strokeStyle=theme==='dark'?'rgba(255,255,255,.9)':tc.labelHi;
@@ -415,12 +426,13 @@ function roundRect(c,x,y,w,h,r){
 function drawShape(x,y,r,st,sc){
   // 发光 + 径向渐变，让节点有立体质感
   ctx.save();
-  ctx.shadowColor=st.c; ctx.shadowBlur=(r>=10?12:6);
+  const glow = THEME_CANVAS[theme].glow;
+  ctx.shadowColor=st.c; ctx.shadowBlur=glow?(r>=10?glow:1):0;
   const g=ctx.createRadialGradient(x-r*0.35,y-r*0.4,r*0.1,x,y,r);
-  g.addColorStop(0,theme==='dark'?'#ffffff':shade(st.c,.72));
-  g.addColorStop(0.25,st.c); g.addColorStop(1,shade(st.c,-0.35));
+  g.addColorStop(0,shade(st.c,.48)); g.addColorStop(0.3,st.c);
+  g.addColorStop(1,shade(st.c,-0.18));
   ctx.fillStyle=g;
-  ctx.strokeStyle=theme==='dark'?'rgba(255,255,255,.55)':shade(st.c,.45);
+  ctx.strokeStyle=theme==='dark'?'rgba(255,255,255,.35)':shade(st.c,.4);
   ctx.lineWidth=1.2/sc;
   if(st.s==='diamond'){
     ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();
@@ -435,7 +447,7 @@ function drawShape(x,y,r,st,sc){
   ctx.fill(); ctx.shadowBlur=0; ctx.stroke();
   // 内高光
   ctx.beginPath();ctx.arc(x-r*0.3,y-r*0.35,Math.max(r*0.18,1),0,Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,.55)';ctx.fill();
+  ctx.fillStyle=theme==='dark'?'rgba(255,255,255,.25)':'rgba(255,255,255,.35)';ctx.fill();
   ctx.restore();
 }
 // 颜色明暗调整
@@ -444,6 +456,68 @@ function shade(hex,amt){
   let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
   const f=x=>Math.max(0,Math.min(255,Math.round(x+(amt>0?(255-x)*amt:x*amt))));
   return '#'+[f(r),f(g),f(b)].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+// ---------- 类别 SVG 图标：无实图节点按类型 / 品类 / 集团生成统一图形 ----------
+const ICON_BG = {dark:'#f0f2f5', light:'#f6f3ec', color:'#f7f8fa'};
+const ICON_GLYPHS = {
+  Root:'<path d="M10 28h8M10 34h8M8 31h5"/><rect x="18" y="22" width="26" height="18" rx="4"/><path d="M28 40l-3 12h9l3-12"/><rect x="26" y="52" width="12" height="5" rx="1"/>',
+  PartGroup:'<circle cx="32" cy="32" r="9"/><path d="M32 11v7M32 46v7M11 32h7M46 32h7M17 17l5 5M42 42l5 5M47 17l-5 5M22 42l-5 5"/>',
+  Part:'<path d="M44 13a11 11 0 0 0-13 13L16 41a5 5 0 0 0 7 7l15-15a11 11 0 0 0 13-13l-7 7-7-7z"/>',
+  Function:'<path d="M36 11L17 34h12l-3 19 20-24H34z"/>',
+  Motion:'<path d="M18 32a14 14 0 0 1 24-10M46 32a14 14 0 0 1-24 10"/><path d="M42 14l3 8-8 2M22 50l-3-8 8-2"/>',
+  Principle:'<path d="M32 13a12 12 0 0 0-7 22v6h14v-6a12 12 0 0 0-7-22z"/><path d="M26 47h12M28 52h8"/>',
+  SafetyClass:'<path d="M32 11l16 6v15c0 11-7 17-16 20-9-3-16-9-16-20V17z"/><path d="M25 32l5 5 10-11"/>',
+  PowerSource:'<rect x="14" y="22" width="32" height="22" rx="3"/><path d="M46 29h4v8h-4M24 22v-5h10v5"/><path d="M29 27l-5 8h6l-2 6 7-9h-6z"/>',
+  UseDomain:'<circle cx="32" cy="32" r="16"/><circle cx="32" cy="32" r="8"/><circle cx="32" cy="32" r="2" fill="{{C}}"/>',
+  Brand:'<path d="M32 13l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/>',
+  Company:'<path d="M14 22L32 12l18 10"/><rect x="18" y="22" width="28" height="30" rx="2"/><text x="32" y="43" text-anchor="middle" font-size="13" font-weight="700" font-family="Microsoft YaHei,sans-serif" fill="{{C}}" stroke="none">{{ABBR}}</text>',
+  Category:'<rect x="14" y="26" width="36" height="24" rx="3"/><path d="M24 26v-6h16v6M14 36h36M29 36h6"/>',
+  Model:'<path d="M12 28h7M12 34h7M10 31h5"/><rect x="19" y="23" width="24" height="16" rx="3"/><path d="M28 39l-3 12h9l2-12"/>',
+  Standard:'<path d="M18 12h20l8 8v32H18z"/><path d="M38 12v8h8M24 30h16M24 38h12M24 46h14"/>',
+  TestItem:'<rect x="18" y="16" width="28" height="36" rx="3"/><path d="M26 12h12v8H26zM25 31l4 4 10-10"/>',
+  TestCase:'<path d="M16 20l4 4 6-7M16 36l4 4 6-7M32 22h15M32 38h15"/>',
+  FailureCase:'<path d="M32 13l20 35H12z"/><path d="M32 26v10M32 41v2"/>',
+  Equipment:'<circle cx="32" cy="34" r="15"/><path d="M32 34l8-8M24 18h16"/><circle cx="32" cy="34" r="2" fill="{{C}}"/>',
+  KnowledgePoint:'<path d="M32 20c-6-5-13-6-18-4v28c5-2 12-1 18 4 6-5 13-6 18-4V16c-5-2-12-1-18 4z"/><path d="M32 20v28"/>',
+  KPDomain:'<path d="M15 20h12v30H15zM30 16h12v34H30zM44 24h6v26h-6z"/>',
+  StdCatalog:'<path d="M12 20h14l4 5h22v27H12z"/><path d="M12 30h40"/>',
+  EqCategory:'<rect x="14" y="26" width="36" height="24" rx="3"/><path d="M24 26v-6h16v6M14 36h36M29 36h6"/>',
+  Material:'<path d="M32 13L12 23l20 10 20-10zM12 33l20 10 20-10M12 43l20 10 20-10"/>',
+  FailureMode:'<path d="M32 13a19 19 0 0 1 19 19M13 32a19 19 0 0 1 19-19"/><path d="M24 24l16 16M40 24L24 40"/><path d="M32 45v7"/>'
+};
+// 11 个品类专属工具剪影
+const CAT_GLYPHS = {
+  '钻孔类':ICON_GLYPHS.Model,
+  '切割类':'<circle cx="34" cy="35" r="13"/><path d="M13 20h16l7 9"/><circle cx="34" cy="35" r="3" fill="{{C}}"/>',
+  '打磨抛光类':'<circle cx="32" cy="36" r="12"/><rect x="25" y="13" width="14" height="13" rx="2"/><path d="M20 47l-4 6M44 47l4 6"/>',
+  '紧固类':'<path d="M22 14h20v7H22z"/><path d="M32 21v22M25 43h14M32 50v4"/>',
+  '刨铣类':'<rect x="20" y="16" width="24" height="14" rx="3"/><path d="M27 30v14M37 30v14M22 44h20M32 44v8"/>',
+  '园林类':'<path d="M47 15C28 15 17 24 17 38c0 6 4 10 10 10 14 0 23-11 20-33z"/><path d="M20 49l14-16"/>',
+  '清洁类':'<path d="M18 43h28l-4-14H22z"/><path d="M28 29V17h12M18 43v7h28v-7M23 50v4M41 50v4"/>',
+  '电池与充电':ICON_GLYPHS.PowerSource,
+  '配件附件':'<path d="M24 15h16v12l-4 4v17H28V31l-4-4z"/><path d="M28 21h8M28 27h8"/>',
+  '其他作业类':'<path d="M20 20l24 24M20 44L44 20"/><circle cx="32" cy="32" r="4"/>',
+  '其他':ICON_GLYPHS.EqCategory
+};
+function companyAbbr(name){
+  const s=String(name||'集团').trim();
+  const m=s.match(/^[A-Za-z]{2,}/);
+  if(m) return m[0].slice(0,3).toUpperCase();
+  const cn=s.replace(/(集团|股份|有限公司|公司|实业|科技|控股|工具|电动)/g,'').trim();
+  return (cn||s).slice(0,2);
+}
+function escXml(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function iconFor(n){
+  const st=TYPE_STYLE[n.t]||{c:'#94a3b8'};
+  const ink=theme==='dark'?shade(st.c,-.12):shade(st.c,-.22);
+  let glyph = n.t==='Category' ? (CAT_GLYPHS[n.n]||ICON_GLYPHS.Category) : (ICON_GLYPHS[n.t]||ICON_GLYPHS.Part);
+  const abbr = n.t==='Company' ? escXml(companyAbbr(n.n)) : '';
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">`+
+    `<circle cx="32" cy="32" r="31" fill="${ICON_BG[theme]}"/>`+
+    `<circle cx="32" cy="32" r="29" fill="none" stroke="${st.c}" stroke-width="2" opacity=".45"/>`+
+    `<g fill="none" stroke="{{C}}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">`+
+    glyph.replace(/\{\{ABBR\}\}/g,abbr)+`</g></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.split('{{C}}').join(ink));
 }
 // 按需取图片 dataURI：命中分片则返回；未加载则触发分片 fetch 并返回 null（下次重试）
 function getImgSrc(path){
@@ -463,14 +537,19 @@ function getImgSrc(path){
 function loadImages(){
   visible.forEach(id=>{
     const n=byId[id];
-    if(n?.img && !imgCache[id] && !imgCache['err_'+id]){
-      const src=getImgSrc(n.img);
+    if(!n || imgCache[id] || imgCache['err_'+id]) return;
+    const hasPhoto = !!(n.img && imgIndex[n.img]);
+    let src;
+    if(hasPhoto){
+      src=getImgSrc(n.img);
       if(!src) return;                      // 分片尚未就绪，下个周期再试
-      const im=new Image();
-      im.onload=()=>{imgCache[id]=im;kick();};
-      im.onerror=()=>{imgCache['err_'+id]=true;};
-      im.src=src;
+    }else{
+      src=iconFor(n);                       // 无实图：按类型 / 品类 / 集团生成 SVG 图标
     }
+    const im=new Image();
+    im.onload=()=>{imgCache[id]=im;kick();};
+    im.onerror=()=>{imgCache['err_'+id]=true;};
+    im.src=src;
   });
 }
 setInterval(loadImages,600);
@@ -626,14 +705,19 @@ function select(id){
   document.getElementById('detail-type').textContent=TYPE_LABEL[n.t]||n.t;
   document.getElementById('detail-name').textContent=n.n||'';
   const imgBox=document.getElementById('detail-img');
-  if(n.img){
+  if(n.img && imgIndex[n.img]){
+    imgBox.classList.remove('icon-mode');
     const fillImg=()=>{ const src=getImgSrc(n.img); if(src) imgBox.innerHTML=`<img src="${src}" onerror="this.parentNode.style.display='none'">`; };
     fillImg();
     if(!imgBox.innerHTML){ // 分片未就绪，短暂轮询等待
       imgBox.style.display='none';
       let tries=0; const t=setInterval(()=>{ fillImg(); if(imgBox.innerHTML||++tries>40){clearInterval(t);} },250);
     }else imgBox.style.display='block';
-  }else{imgBox.innerHTML='';imgBox.style.display='none';}
+  }else{
+    imgBox.classList.add('icon-mode');
+    imgBox.innerHTML=`<img src="${iconFor(n)}" alt="${esc(TYPE_LABEL[n.t]||n.t)}">`;
+    imgBox.style.display='block';
+  }
   document.getElementById('detail-desc').textContent=n.d||'';
   // 属性
   const props=Object.entries(n.p||{}).filter(([k,v])=>v!==''&&v!=null&&v!==0);
@@ -676,8 +760,15 @@ function applyTheme(name){
   document.querySelectorAll('.theme-switch button').forEach(b=>
     b.classList.toggle('active',b.dataset.theme===name));
   try{ localStorage.setItem('ptm-theme',name); }catch(e){}
+  // 清掉 SVG 图标缓存，按新主题重新生成（真实照片/logo 不动）
+  Object.keys(imgCache).forEach(k=>{
+    if(!k.startsWith('err_')){
+      const n=byId[k];
+      if(n && !(n.img && imgIndex[n.img])) delete imgCache[k];
+    }
+  });
   if(G.meta){ buildTypeList(); buildLegend(); buildMiniStats(false); }
-  draw();
+  draw(); loadImages();
 }
 function animateNumber(el,target,dur=1200){
   if(!el) return;
@@ -738,7 +829,7 @@ function buildLegend(){
   const shapes=[
     ['star',TYPE_STYLE.Root.c,'星形：根节点「电动工具」'],
     ['diamond',TYPE_STYLE.Function.c,'菱形：功能 / 标准分类 / 设备类别 / 材料'],
-    ['circle',TYPE_STYLE.Brand.c,'圆形：其余实体；品牌与型号显示图片']
+    ['circle',TYPE_STYLE.Brand.c,'圆形：其余实体，内嵌类别 SVG 图标；品牌与型号显示实图']
   ];
   const colors=[
     [TYPE_STYLE.Part.c,'橙系：零部件系统 / 部件'],

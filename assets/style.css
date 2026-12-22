@@ -1,27 +1,28 @@
 *{box-sizing:border-box;margin:0;padding:0}
+/* 三套护眼配色：低眩光、低饱和、柔和对比 */
 :root,html[data-theme="dark"]{
-  --bg:#0d1117;--panel:#151b24;--panel2:#1c2431;--border:#2d3849;
-  --text:#e6edf3;--muted:#8b9bb0;--accent:#f59e0b;--accent2:#38bdf8;
-  --canvas-bg:radial-gradient(circle at 50% 45%,#141d2b 0%,#0d1117 72%);
-  --dot:#283549;--topbar-bg:linear-gradient(90deg,#17202c,#111720);
-  --shadow:rgba(0,0,0,.4);--hover:#243044;--scroll:#30394a;--chip:#111720;
-  --title-grad:linear-gradient(90deg,#fbbf24,#f59e0b,#fcd34d);
+  --bg:#191f28;--panel:#202833;--panel2:#26303d;--border:#36414f;
+  --text:#d9e1ea;--muted:#96a4b5;--accent:#d9a758;--accent2:#74adc9;
+  --canvas-bg:radial-gradient(circle at 50% 45%,#1e2631 0%,#191f28 75%);
+  --dot:#2d3846;--topbar-bg:linear-gradient(90deg,#222b37,#1c232d);
+  --shadow:rgba(0,0,0,.22);--hover:#2e3a49;--scroll:#3c4959;--chip:#1b222c;
+  --title-grad:linear-gradient(90deg,#e3bc7a,#d9a758,#8db9d1);
 }
 html[data-theme="light"]{
-  --bg:#f2f6fb;--panel:#ffffff;--panel2:#f7fafd;--border:#dbe4ef;
-  --text:#162133;--muted:#5b6b82;--accent:#d97706;--accent2:#0284c7;
-  --canvas-bg:radial-gradient(circle at 50% 45%,#ffffff 0%,#eaf1f8 75%);
-  --dot:#ccd8e6;--topbar-bg:linear-gradient(90deg,#ffffff,#f4f7fb);
-  --shadow:rgba(20,40,80,.12);--hover:#e8f0fa;--scroll:#c5d1e0;--chip:#ffffff;
-  --title-grad:linear-gradient(90deg,#b45309,#d97706,#0284c7);
+  --bg:#f4f1ea;--panel:#fbf9f5;--panel2:#f6f3ec;--border:#e2dcd1;
+  --text:#33404c;--muted:#76828e;--accent:#b57a34;--accent2:#4f8ba6;
+  --canvas-bg:radial-gradient(circle at 50% 45%,#faf8f3 0%,#f1ede5 78%);
+  --dot:#ddd6c9;--topbar-bg:linear-gradient(90deg,#fbf9f5,#f4f1ea);
+  --shadow:rgba(70,60,45,.07);--hover:#ebe5d9;--scroll:#d6cec0;--chip:#fffdf9;
+  --title-grad:linear-gradient(90deg,#b57a34,#c69152,#4f8ba6);
 }
 html[data-theme="color"]{
-  --bg:#fdf6ff;--panel:#ffffff;--panel2:#fbf4ff;--border:#e7d4f6;
-  --text:#2b1742;--muted:#7a5b94;--accent:#e11d48;--accent2:#7c3aed;
-  --canvas-bg:radial-gradient(circle at 50% 45%,#fffaff 0%,#f5e8ff 55%,#e0f2fe 100%);
-  --dot:#d8b4fe;--topbar-bg:linear-gradient(90deg,#fff0fa,#eef2ff);
-  --shadow:rgba(124,58,237,.16);--hover:#f3e8ff;--scroll:#c4b5fd;--chip:#ffffff;
-  --title-grad:linear-gradient(90deg,#e11d48,#7c3aed,#0284c7);
+  --bg:#f0f2f5;--panel:#fafbfc;--panel2:#f4f6f9;--border:#dfe4eb;
+  --text:#35404f;--muted:#778494;--accent:#c06b78;--accent2:#6d8fb8;
+  --canvas-bg:radial-gradient(circle at 50% 45%,#f8f9fb 0%,#eef1f5 78%);
+  --dot:#dce2ea;--topbar-bg:linear-gradient(90deg,#fafbfc,#f0f2f5);
+  --shadow:rgba(60,75,100,.07);--hover:#e8edf3;--scroll:#d0d8e2;--chip:#ffffff;
+  --title-grad:linear-gradient(90deg,#c06b78,#9c85b8,#6d8fb8);
 }
 html,body{height:100%;font-family:"Microsoft YaHei","PingFang SC",Segoe UI,sans-serif;
   background:var(--bg);color:var(--text);overflow:hidden}
@@ -142,7 +143,7 @@ body.sidebar-collapsed #sidebar-rail{display:flex}
 /* 画布 */
 #canvas-wrap{flex:1;position:relative;overflow:hidden;background:var(--canvas-bg);
   transition:background .25s}
-#canvas-wrap:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;
+#canvas-wrap:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.28;
   background-image:radial-gradient(circle,var(--dot) 1px,transparent 1px);
   background-size:26px 26px}
 #graph{position:absolute;inset:0;display:block;z-index:1}
@@ -170,7 +171,9 @@ body.sidebar-collapsed #sidebar-rail{display:flex}
 .detail h2{font-size:17px;margin-bottom:10px;line-height:1.4;word-break:break-all}
 .detail-img{width:100%;max-height:200px;background:var(--chip);
   border:1px solid var(--border);border-radius:8px;margin-bottom:10px;display:none}
+.detail-img.icon-mode{width:76px;height:76px;max-height:76px;padding:5px;text-align:center}
 .detail-img img{width:100%;max-height:200px;object-fit:contain;border-radius:8px}
+.detail-img.icon-mode img{max-height:64px;height:64px;width:64px}
 .detail-desc{font-size:12px;color:var(--muted);line-height:1.7;margin-bottom:12px}
 .detail-props{background:var(--panel2);border:1px solid var(--border);border-radius:8px;
   padding:10px;margin-bottom:14px}

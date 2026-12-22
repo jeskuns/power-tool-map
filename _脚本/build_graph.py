@@ -293,7 +293,10 @@ for r in stds.get('rows', []):
                    props=dict(cat=r.get('c',''), year=y, status=r.get('s',''),
                               path=r.get('md','') or r.get('o','')))
     # 按标准库真实目录分类建 StdCatalog 节点，根 → 标准分类 → 标准文档
+    # 文件系统目录残留不是知识分类：归并到有意义的名称
     cat = r.get('c','') or '未分类'
+    if cat == '(根目录)': cat = '标准库目录与索引'
+    elif cat == '新': cat = '其它标准'
     scid = add_node(nid('stdcat', cat), 'StdCatalog', cat, '标准分类',
                     '标准与认证知识库目录分类')
     add_edge(nid('root','tool'), '包含标准分类', scid)

@@ -33,7 +33,9 @@ const TYPE_STYLE = {
   SubCategory: {c:'#c9a66b', r:10, s:'circle'},
   ProductVariety:{c:'#79aacb', r:12, s:'circle'},
   Property:    {c:'#8ec0aa', r:9, s:'circle'},
-  ControlFeature:{c:'#a292c9', r:9, s:'circle'}
+  ControlFeature:{c:'#a292c9', r:9, s:'circle'},
+  IndustrialBase:{c:'#fbbf24', r:16, s:'diamond'},
+  Supplier:    {c:'#fb923c', r:11, s:'circle'}
 };
 // 三套护眼配色：暗色（柔和墨蓝）/ 亮色（暖米纸）/ 彩色（低饱和莫兰迪）
 const PALETTES = {
@@ -45,7 +47,8 @@ const PALETTES = {
     KnowledgePoint:'#c28fc0',KPDomain:'#a47dae',StdCatalog:'#9a8bc4',EqCategory:'#8392a2',
     Material:'#d0b06c',FailureMode:'#c87a7a',
     TopCategory:'#d9a758',SubCategory:'#bfa77c',ProductVariety:'#79aacb',
-    Property:'#8ec0aa',ControlFeature:'#a292c9'
+    Property:'#8ec0aa',ControlFeature:'#a292c9',
+    IndustrialBase:'#d9a94e',Supplier:'#c98a5e'
   },
   light: {
     Root:'#a8742c',PartGroup:'#b36a45',Part:'#a95f45',Function:'#3d8a9c',Motion:'#4b98a4',
@@ -55,7 +58,8 @@ const PALETTES = {
     KnowledgePoint:'#9a6498',KPDomain:'#825b8e',StdCatalog:'#7365a6',EqCategory:'#617082',
     Material:'#9c7a35',FailureMode:'#ad5b5b',
     TopCategory:'#a8742c',SubCategory:'#977f56',ProductVariety:'#457d9e',
-    Property:'#4b8a72',ControlFeature:'#7b6aa8'
+    Property:'#4b8a72',ControlFeature:'#7b6aa8',
+    IndustrialBase:'#a8802c',Supplier:'#b06a45'
   },
   color: {
     Root:'#d48a6a',PartGroup:'#dd9b72',Part:'#e2b07a',Function:'#6bb8c4',Motion:'#7fc9cf',
@@ -65,7 +69,8 @@ const PALETTES = {
     KnowledgePoint:'#d294c4',KPDomain:'#b989c8',StdCatalog:'#b3a2d8',EqCategory:'#96a3b2',
     Material:'#d6b884',FailureMode:'#d78787',
     TopCategory:'#d48a6a',SubCategory:'#c9ac86',ProductVariety:'#7ab0d4',
-    Property:'#87c2a5',ControlFeature:'#a796cf'
+    Property:'#87c2a5',ControlFeature:'#a796cf',
+    IndustrialBase:'#d6ab6e',Supplier:'#dd9b72'
   }
 };
 const THEME_CANVAS = {
@@ -87,14 +92,16 @@ const TYPE_LABEL = {
   TestItem:'测试项目',TestModel:'受试机型',TestCase:'测试用例',FailureCase:'失效案例',Equipment:'设备',
   KnowledgePoint:'知识点',KPDomain:'知识点领域',StdCatalog:'标准分类',EqCategory:'设备类别',
   Material:'材料',FailureMode:'失效模式',TopCategory:'顶层类目',SubCategory:'子类目',
-  ProductVariety:'产品品种',Property:'功能参数',ControlFeature:'控制功能'
+  ProductVariety:'产品品种',Property:'功能参数',ControlFeature:'控制功能',
+  IndustrialBase:'产业基地',Supplier:'供应商'
 };
 const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion','Principle',
   'SafetyClass','PowerSource','UseDomain','Category','Brand','Company','TestItem','KPDomain',
-  'EqCategory','Material','FailureMode','ProductVariety'];
+  'EqCategory','Material','FailureMode','ProductVariety','IndustrialBase','Supplier'];
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
 let treePath=[], treeDepth={}, treeCapped=0, extraIds=new Set(), drilled={}, crumbHint='';
+let TOP_CATS=[]; // 11 个顶层类目，锚定在根节点周围的环上，保证始终可见
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
@@ -165,6 +172,8 @@ function indexGraph(){
   G.edges.forEach(e=>{
     if(adj[e.s]&&adj[e.t]){ adj[e.s].out.push(e); adj[e.t].in.push(e); }
   });
+  // 顶层类目按数据顺序固定，环上分布稳定
+  TOP_CATS=G.nodes.filter(n=>n.t==='TopCategory');
 }
 
 // ---------- 视图管理 ----------
@@ -180,9 +189,11 @@ function resetView(){
   focusId=rid;
   seedPositions();
   if(rid&&byId[rid]){ byId[rid].x=W/2; byId[rid].y=H/2; }
+  // 11 个顶层类目均匀锚定在根节点周围的环上，一眼可数
+  placeTopCats();
   alpha=1; kick();
   updateCrumb();
-  setTimeout(fitView,60);
+  setTimeout(fitCore,60);
 }
 function nidRoot(){ return ROOT_ID; }
 
@@ -318,6 +329,16 @@ function expandNeighbors(){
   if(selectedId) select(selectedId);
 }
 
+// 顶层类目均匀分布在根节点周围的环上（半径随画布尺寸）
+function catRingRadius(){ return Math.max(190, Math.min(W,H)*0.30); }
+function placeTopCats(){
+  const cx=W/2, cy=H/2, R=catRingRadius(), n=TOP_CATS.length;
+  TOP_CATS.forEach((m,i)=>{
+    const a=-Math.PI/2 + i*Math.PI*2/Math.max(n,1);
+    m.x=cx+Math.cos(a)*R; m.y=cy+Math.sin(a)*R; m.vx=0; m.vy=0;
+    treeDepth[m.id]=1;
+  });
+}
 function seedPositions(){
   const cx=W/2, cy=H/2;
   visible.forEach(id=>{
@@ -429,11 +450,20 @@ function tick(){
   if(rootId&&byId[rootId]&&visible.has(rootId)){
     const r=byId[rootId]; r.vx+=(cx-r.x)*0.12; r.vy+=(cy-r.y)*0.12;
   }
-  // 持续微弱扰动：让图谱“活着”，始终缓缓呼吸、不彻底静止
+  // 顶层类目强锚定：直接把位置 lerp 到环上目标（缓慢整体旋转，仍“活”但分布稳定）
   const t=performance.now()*0.00045;
+  const ringSpin=t*0.06, R=catRingRadius(), ncat=TOP_CATS.length;
+  const catSet=new Set(TOP_CATS.map(n=>n.id));
   ids.forEach((id,i)=>{
     const n=byId[id];
     if(dragNode===id){n.vx=0;n.vy=0;return;}
+    if(catSet.has(id)){
+      const idx=TOP_CATS.indexOf(n);
+      const a=-Math.PI/2 + idx*Math.PI*2/Math.max(ncat,1) + ringSpin;
+      const gx=cx+Math.cos(a)*R, gy=cy+Math.sin(a)*R;
+      n.x+=(gx-n.x)*0.12; n.y+=(gy-n.y)*0.12; n.vx=0; n.vy=0;
+      return;
+    }
     const ph=i*2.399963; // 黄金角，避免同相
     n.vx+=Math.sin(t+ph)*0.035;
     n.vy+=Math.cos(t*0.87+ph)*0.035;
@@ -532,12 +562,12 @@ function drawLabels(tc){
     if(sx<-80||sx>W+80||sy<-40||sy>H+40) continue;
     const active=id===selectedId||id===hoverId;
     const isRoot=n.t==='Root';
-    if(!active&&!isRoot&&id!==focusId){
+    if(!active&&!isRoot&&n.t!=='TopCategory'&&id!==focusId){
       if(scale<.55&&(n.t==='Model'||n.t==='KnowledgePoint')) continue;
       if(scale<.42&&(n.t==='Standard'||n.t==='TestCase'||n.t==='Equipment')) continue;
     }
     let prio=20+(TYPE_STYLE[n.t]?.r||8);
-    if(active) prio=100; else if(isRoot) prio=95; else if(id===focusId) prio=80;
+    if(active) prio=100; else if(isRoot) prio=95; else if(n.t==='TopCategory') prio=90; else if(id===focusId) prio=80;
     cands.push({n,sx,sy,rs,prio,active});
   }
   cands.sort((a,b)=>b.prio-a.prio);
@@ -635,7 +665,9 @@ const ICON_GLYPHS = {
   SubCategory:'<rect x="13" y="13" width="24" height="24" rx="2"/><rect x="27" y="27" width="24" height="24" rx="2"/>',
   ProductVariety:'<path d="M12 28h7M12 34h7M10 31h5"/><rect x="19" y="23" width="24" height="16" rx="3"/><path d="M28 39l-3 12h9l2-12"/>',
   Property:'<path d="M16 20h32M16 32h32M16 44h32"/><circle cx="26" cy="20" r="3" fill="{{C}}"/><circle cx="40" cy="32" r="3" fill="{{C}}"/><circle cx="22" cy="44" r="3" fill="{{C}}"/>',
-  ControlFeature:'<path d="M20 16v32M32 16v32M44 16v32"/><path d="M14 26h12M26 40h12M38 22h12"/>'
+  ControlFeature:'<path d="M20 16v32M32 16v32M44 16v32"/><path d="M14 26h12M26 40h12M38 22h12"/>',
+  IndustrialBase:'<path d="M32 12c-8 0-14 6-14 14 0 10 14 25 14 25s14-15 14-25c0-8-6-14-14-14z"/><circle cx="32" cy="26" r="5"/>',
+  Supplier:'<path d="M12 22h26v20H12zM38 28h7l6 7v7h-13z"/><circle cx="21" cy="45" r="4" fill="{{C}}"/><circle cx="45" cy="45" r="4" fill="{{C}}"/>'
 };
 // 11 个品类专属工具剪影
 const CAT_GLYPHS = {
@@ -712,14 +744,26 @@ function centerOn(id){
   const n=byId[id]; if(!n||n.x===undefined)return;
   tx=W/2-n.x*scale; ty=H/2-n.y*scale; kick();
 }
-function fitView(){
-  const ids=[...visible].filter(id=>byId[id]?.x!==undefined);
+function fitView(idsOverride){
+  const ids=(idsOverride||[...visible]).filter(id=>byId[id]?.x!==undefined);
   if(!ids.length)return;
   let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
   ids.forEach(id=>{const n=byId[id];minx=Math.min(minx,n.x);maxx=Math.max(maxx,n.x);
     miny=Math.min(miny,n.y);maxy=Math.max(maxy,n.y);});
   const w=maxx-minx||1,h=maxy-miny||1;
   scale=Math.min((W-200)/w,(H-160)/h,2.2); scale=Math.max(scale,.15);
+  tx=W/2-(minx+maxx)/2*scale; ty=H/2-(miny+maxy)/2*scale; kick();
+}
+// 初始取景：只框住根节点 + 11 类目环，让类目清晰可读（外围节点留给探索）
+function fitCore(){
+  const rid=nidRoot();
+  const ids=[rid,...TOP_CATS.map(n=>n.id)].filter(id=>id&&byId[id]?.x!==undefined);
+  if(!ids.length){ fitView(); return; }
+  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
+  ids.forEach(id=>{const n=byId[id];minx=Math.min(minx,n.x);maxx=Math.max(maxx,n.x);
+    miny=Math.min(miny,n.y);maxy=Math.max(maxy,n.y);});
+  const w=maxx-minx||1,h=maxy-miny||1;
+  scale=Math.min((W-240)/w,(H-190)/h,1.15); scale=Math.max(scale,.55);
   tx=W/2-(minx+maxx)/2*scale; ty=H/2-(miny+maxy)/2*scale; kick();
 }
 function zoomAt(factor,sx,sy){
@@ -998,7 +1042,7 @@ function buildTypeList(){
 }
 function focusType(t){
   const ids=G.nodes.filter(n=>n.t===t).slice(0,30);
-  visible=new Set([nidRoot(),...ids.map(n=>n.id)].filter(Boolean));
+  visible=new Set([nidRoot(),...TOP_CATS.map(n=>n.id),...ids.map(n=>n.id)].filter(Boolean));
   // 补充这些节点的直接邻居
   ids.forEach(n=>{ [...(adj[n.id]?.in||[]),...(adj[n.id]?.out||[])].slice(0,6).forEach(e=>{
     const o=e.s===n.id?e.t:e.s; if(visible.size<180) visible.add(o);
@@ -1010,11 +1054,11 @@ function buildLegend(){
   const tc=THEME_CANVAS[theme];
   const shapes=[
     ['star',TYPE_STYLE.Root.c,'星形：根节点「电动工具」'],
-    ['diamond',TYPE_STYLE.Function.c,'菱形：功能 / 标准分类 / 设备类别 / 材料'],
+    ['diamond',TYPE_STYLE.Function.c,'菱形：功能 / 标准分类 / 设备类别 / 材料 / 产业基地'],
     ['circle',TYPE_STYLE.Brand.c,'圆形：其余实体，内嵌类别 SVG 图标；品牌与型号显示实图']
   ];
   const colors=[
-    [TYPE_STYLE.Part.c,'橙系：零部件系统 / 部件'],
+    [TYPE_STYLE.Part.c,'橙系：零部件系统 / 部件 / 供应商'],
     [TYPE_STYLE.Function.c,'青系：功能 / 运动方式'],
     [TYPE_STYLE.Principle.c,'紫系：技术原理 / 标准'],
     [TYPE_STYLE.Model.c,'蓝系：品牌 / 型号 / 集团'],

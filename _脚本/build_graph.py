@@ -896,6 +896,113 @@ for i, n in nodes.items():
         if item in testitem_by_name and item in (n['n'] or ''):
             add_edge(testitem_by_name[item], '涵盖用例', i)
 
+# ---------------------------------------------------------------- 9.9 供应链 / 产业基地（2026-12-22 联网核对）
+# 用户口径：电动工具供应链高度透明——永康 / 启东两大基地，整机厂共用供应商。
+# 只写公开披露可核实事实（上市公司招股书/年报、企业官网、权威媒体），逐条标注来源；
+# 不臆造 B2B 名录级供应关系，无法核实的共用关系不进图谱。
+# 来源 A 华之杰(603400)招股书/年报/中国日报2025-06上市报道：客户 百得、TTI、博世、牧田、
+#       大叶股份、东成集团、佳世达；产品 智能开关/智能控制器/无刷电机/精密结构件。
+# 来源 B 夏厦精密招股书/中国日报2023-05过会：客户 牧田、博世、泉峰（电动工具齿轮/小模数齿轮）。
+# 来源 C 央广网2024-08：启东吕四港"中国电动工具第一城"，整机及零配件企业 800+，25 类 200+ 品种；
+#       东成 2023 营收 61.88 亿、整机销量 2710 万台、连续 11 年全国销量第一。
+# 来源 D 中新网2014-05 引中坚科技招股书：永康吴氏家族金磐/博大/中坚；中坚 2011 年关联采购
+#       锐能工贸/博亿铝压铸/盛泰动力/辉腾工具配件厂（历史披露，含已注销/被并购主体）。
+# 来源 E 中国日报2026-08 引德硕科技招股书：电锤电镐 ODM，全球份额 10%（全球第二/国内第一）；
+#       客户 ADEO、Kingfisher、LIDL、TTI、宝时得、公牛工具、得力科技。
+
+def _find_node(t, name):
+    """按类型+名称找已有节点 id；优先精确，其次名称包含。"""
+    if not name: return ''
+    for i, n in nodes.items():
+        if n['t'] == t and n['n'] == name: return i
+    for i, n in nodes.items():
+        if n['t'] == t and name in (n['n'] or ''): return i
+    return ''
+
+# 9.9.1 产业基地（新类型 IndustrialBase）
+BASES = [
+    ('永康基地', '浙江永康',
+     '广度型基地：通用 DIY / 无绳工具 / 角磨 / 多件套装 / 园林工具；五金产业集群，'
+     '金磐、博大、中坚（吴氏家族）与锐奇股份聚集，中坚科技、锐奇股份先后上市。',
+     '来源D 中新网2014-05引中坚科技招股书'),
+    ('启东基地', '江苏南通启东吕四港',
+     '深度型基地："中国电动工具第一城"，整机及零配件加工企业 800 多家，可产电锤/电钻/电刨/'
+     '电锯/磨光机等 25 类 200 多个品种；重载工业电锤、专业冲击、大功率有线建筑工具见长，'
+     '东成为龙头（2023 营收 61.88 亿、整机销量 2710 万台、连续 11 年全国销量第一）。',
+     '来源C 央广网2024-08'),
+]
+base_ids = {}
+for nm, loc, desc, src in BASES:
+    bid = add_node(nid('base', nm), 'IndustrialBase', nm, '产业基地', desc,
+                   props=dict(location=loc, source=src))
+    base_ids[nm] = bid
+    add_edge(bid, '归属大类', top_ids['供应链'])
+    add_edge(sub_ids[('供应链','代工厂')], '归类', bid)
+
+# 9.9.2 供应商（新类型 Supplier），客户尽量挂到已有 Company 节点
+# (名称, 股票代码, 供应部件, 可核实客户公司节点名, 描述, 来源, 子类目)
+SUPPLIERS = [
+    ('苏州华之杰电讯股份有限公司', '603400',
+     '智能开关、智能控制器、无刷电机、精密结构件',
+     ['东成集团','宁波大叶','Stanley Black & Decker 史丹利百得','TTI 创科实业 Techtronic Industries',
+      'Robert Bosch 博世集团','牧田'],
+     '2025-06-20 上交所主板上市；2024 年电动工具零部件收入 12.89 亿元，海外营收占比超 60%；'
+     '越南/墨西哥/美国设厂。同时供货启东基地的东成与浙江的大叶，是跨基地桥接供应商。',
+     '来源A 招股书/年报/中国日报2025-06', '零部件供应商'),
+    ('浙江夏厦精密制造股份有限公司', '001306',
+     '小模数齿轮、电动工具齿轮、减速机配件',
+     ['牧田','Robert Bosch 博世集团','泉峰'],
+     '2023-05 创业板 IPO 过会，小模数齿轮行业优势企业；与牧田、博世、泉峰等长期合作。'
+     '与华之杰共同供货牧田、博世，形成第二重叠点。',
+     '来源B 招股书/中国日报2023-05', '零部件供应商'),
+    ('永康市锐能工贸', '', '电动工具配件', ['浙江中坚'],
+     '中坚科技招股书披露的永康本地关联采购方（2011 年）。',
+     '来源D 中新网2014-05引中坚科技招股书', '零部件供应商'),
+    ('永康市博亿铝压铸', '', '铝压铸件', ['浙江中坚'],
+     '中坚科技招股书披露的永康本地关联采购方（2011 年），2012-10 因清理关联交易注销。',
+     '来源D 中新网2014-05引中坚科技招股书', '零部件供应商'),
+    ('永康市盛泰动力', '', '油锯消声器、铝提把等配件', ['浙江中坚'],
+     '中坚科技招股书披露的永康本地关联采购方（2011 年），后由中坚科技并购。',
+     '来源D 中新网2014-05引中坚科技招股书', '零部件供应商'),
+    ('永康市辉腾工具配件厂', '', '电动工具配件', ['浙江中坚'],
+     '中坚科技招股书披露的永康本地关联采购方（2011 年）。',
+     '来源D 中新网2014-05引中坚科技招股书', '零部件供应商'),
+]
+sup_ids = {}
+for nm, code, parts, customers, desc, src, subc in SUPPLIERS:
+    sid = add_node(nid('supplier', nm), 'Supplier', nm, '供应商', desc,
+                   props=dict(stock=code, parts=parts, source=src))
+    sup_ids[nm] = sid
+    add_edge(sid, '归属大类', top_ids['供应链'])
+    add_edge(sub_ids[('供应链', subc)], '归类', sid)
+    for cname in customers:
+        cid = _find_node('Company', cname)
+        if cid: add_edge(sid, '供货', cid)
+    # 供应商 → 已有部件：把供应品类挂到真实部件节点
+    for part in ['开关','电子控制器','无刷电机','行星齿轮','齿轮箱']:
+        if part in parts:
+            pid = _find_node('Part', part)
+            if pid: add_edge(sid, '供应部件', pid)
+
+# 永康本地配套商在永康基地设厂
+for nm in ['永康市锐能工贸','永康市博亿铝压铸','永康市盛泰动力','永康市辉腾工具配件厂']:
+    if nm in sup_ids: add_edge(sup_ids[nm], '配套基地', base_ids['永康基地'])
+
+# 9.9.3 整机厂 / ODM 聚集到基地（挂到已有 Company 节点，不新建重复实体）
+for base, comps in [('永康基地', ['浙江中坚','锐奇','浙江博大']),
+                    ('启东基地', ['东成集团'])]:
+    for cname in comps:
+        cid = _find_node('Company', cname)
+        if cid: add_edge(base_ids[base], '聚集整机厂', cid)
+
+# 9.9.4 共用供应商（可核实重叠）：至少两家披露供应商共同供货，或跨基地整机厂共用
+# 华之杰同时供货东成(启东)与大叶(浙江) => 跨基地共用
+_dc = _find_node('Company','东成集团'); _dy = _find_node('Company','宁波大叶')
+if _dc and _dy: add_edge(_dc, '共用供应商', _dy)
+# 牧田、博世同时由华之杰与夏厦精密供货 => 双供应商重叠
+_mk = _find_node('Company','牧田'); _bs = _find_node('Company','Robert Bosch 博世集团')
+if _mk and _bs: add_edge(_mk, '共用供应商', _bs)
+
 # ---------------------------------------------------------------- 10. 悬空边清理 + 输出
 valid = set(nodes.keys())
 edges = [e for e in edges if e['s'] in valid and e['t'] in valid]
@@ -914,7 +1021,7 @@ from relations import augment_relations as _augment
 _n_added = _augment(nodes, edges)
 print('关系补全新增边:', _n_added)
 
-meta = dict(name='电动工具知识图谱', build='2026-12-18',
+meta = dict(name='电动工具知识图谱', build='2026-12-22',
             source='电动工具知识库六库 + 技术知识层(联网核对)',
             nodes=len(nodes), edges=len(edges),
             types=dict(Counter(n['t'] for n in nodes.values())),

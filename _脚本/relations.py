@@ -57,8 +57,8 @@ def augment_relations(nodes, edges):
         basis = (n.get('p') or {}).get('basis', '') or ''
         for m in STD_RE.findall(basis):
             by_std[re.sub(r'\s+', '', m)].append(n['id'])
-    for sid, ids in by_std.items():
-        ids = list(dict.fromkeys(ids))
+    for sid in sorted(by_std):
+        ids = list(dict.fromkeys(by_std[sid]))
         if len(ids) > MAX_GROUP:
             continue
         for i in range(len(ids)):
@@ -74,14 +74,15 @@ def augment_relations(nodes, edges):
     by_dom = defaultdict(list)
     for n in kps:
         by_dom[n.get('c', '')].append(n)
-    for dom, ns in by_dom.items():
+    for dom in sorted(by_dom):
+        ns = by_dom[dom]
         w2i = defaultdict(list)
         for n in ns:
-            for w in set(WORD_RE.findall(n.get('n', ''))):
+            for w in sorted(set(WORD_RE.findall(n.get('n', '')))):
                 if w not in STOP:
                     w2i[w].append(n['id'])
-        for w, ids in w2i.items():
-            ids = list(dict.fromkeys(ids))
+        for w in sorted(w2i):
+            ids = list(dict.fromkeys(w2i[w]))
             if len(ids) > MAX_GROUP:
                 continue
             for i in range(len(ids)):

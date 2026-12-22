@@ -23,17 +23,20 @@ const TYPE_STYLE = {
   FailureCase: {c:'#f87171', r:10, s:'circle'},
   Equipment:   {c:'#94a3b8', r:9,  s:'circle'},
   KnowledgePoint:{c:'#e879f9', r:7, s:'circle'},
-  KPDomain:    {c:'#a21caf', r:10, s:'circle'}
+  KPDomain:    {c:'#a21caf', r:10, s:'circle'},
+  StdCatalog:  {c:'#c4b5fd', r:11, s:'diamond'},
+  EqCategory:  {c:'#64748b', r:11, s:'diamond'}
 };
 const TYPE_LABEL = {
   Root:'根',PartGroup:'零部件系统',Part:'零部件',Function:'功能',Motion:'运动方式',
   Principle:'技术原理',SafetyClass:'防护等级',PowerSource:'动力源',UseDomain:'用途领域',
   Brand:'品牌',Company:'集团',Category:'品类',Model:'型号',Standard:'标准',
   TestItem:'测试项目',TestCase:'测试用例',FailureCase:'失效案例',Equipment:'设备',
-  KnowledgePoint:'知识点',KPDomain:'知识点领域'
+  KnowledgePoint:'知识点',KPDomain:'知识点领域',StdCatalog:'标准分类',EqCategory:'设备类别'
 };
 const CORE_TYPES = ['Root','PartGroup','Part','Function','Motion','Principle',
-  'SafetyClass','PowerSource','UseDomain','Category','Brand','Company','TestItem','KPDomain'];
+  'SafetyClass','PowerSource','UseDomain','Category','Brand','Company','TestItem','KPDomain',
+  'StdCatalog','EqCategory'];
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null;
 let canvas, ctx, W, H, dpr=1;
@@ -56,7 +59,7 @@ async function init(){
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
   fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261221c');
+    const resp = await fetch('data/graph.json?v=20261222a');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){

@@ -57,9 +57,11 @@ CATS = {
     '动力系统': ['单相串激电机', '永磁直流电机', '无刷电机', '三相异步电机',
                '锂电池包', '充电器', '电池管理系统BMS', '电源线', '插头'],
     '传动系统': ['齿轮箱', '行星齿轮', '传动轴', '软轴', '皮带轮', '联轴器'],
-    '控制系统': ['电源开关', '正反转开关', '调速开关', '电子控制器', '无线电干扰抑制器', '刹车'],
+    '控制系统': ['电源开关', '正反转开关', '调速开关', '开关', '电子控制器', '无线电干扰抑制器', '刹车', '电容'],
     '工作头与附件': ['钻头', '锯片', '砂轮', '丝锥', '套筒', '夹头', '磨头', '抛轮'],
 }
+# 动力系统补充线缆类部件（失效案例提取出的「电缆」也归入此系统）
+CATS['动力系统'] = CATS['动力系统'] + ['电缆']
 PART_DESC = {
     '单相串激电机':'转速高、体积小、起动力矩大，交直流两用，电动工具最常用电机',
     '永磁直流电机':'结构简单、效率高、机械特性硬，多用于充电式工具',
@@ -71,10 +73,13 @@ PART_DESC = {
     '行星齿轮':'紧凑型高减速比传动，广泛用于冲击扳手与电钻',
     '无线电干扰抑制器':'抑制单相串激/交直流两用工具对电视与无线电的干扰',
     '夹头':'夹持钻头等工作头的部件，常见快速夹头与钥匙夹头',
+    '开关':'控制工具电源通断的部件，需满足耐久与防误启动要求',
+    '电容':'用于抑制无线电干扰、启动/运行移相的元件',
+    '电缆':'连接电源与工具的供电线缆，需满足耐弯曲与机械强度要求',
 }
 # 功能 -> 运动方式
 FUNCS = {
-    '钻孔':['旋转'], '冲击钻孔':['旋转','冲击'], '锤击凿孔':['冲击','往复'],
+    '钻孔':['旋转'], '冲击钻孔':['旋转','冲击','复合运动'], '锤击凿孔':['冲击','往复'],
     '切割':['往复','旋转'], '打磨':['旋转','振动'], '抛光':['旋转'],
     '紧固':['旋转','冲击'], '刨削':['旋转'], '园林养护':['旋转','往复'],
     '吸尘清洁':['旋转'], '搅拌':['旋转'], '振动压实':['振动'],
@@ -174,6 +179,13 @@ brand_rows = models.get('brands', [])
 # 品牌 logo 匹配
 LOGO_DIR = os.path.join(OUT, 'assets', 'thumbs', 'logos')
 logo_files = os.listdir(LOGO_DIR) if os.path.isdir(LOGO_DIR) else []
+# 物理缩略图目录已删除，logo 仍内嵌在 data/images 分片中；从索引补齐文件名，保证重建不丢 logo
+IMG_INDEX = os.path.join(DATA, 'images', 'index.json')
+if os.path.exists(IMG_INDEX):
+    logo_files = list(dict.fromkeys(logo_files + [
+        os.path.basename(p) for p in json.load(open(IMG_INDEX, encoding='utf-8'))
+        if 'logos/' in p
+    ]))
 BRAND_ALIAS = {'dongcheng':'东成','DCA':'东成','DCK':'东成','Freud':'Freud',
                'KEYSTONE':'Keystone','WOLLY 华丽':'WOLLY','切磨王 MOWAR':'切磨王',
                '新牌':'新牌','降龙':'降龙','雷威':'雷威'}
@@ -280,6 +292,12 @@ for r in stds.get('rows', []):
                    (r.get('c','')+' '+str(r.get('pg',''))).strip(),
                    props=dict(cat=r.get('c',''), year=y, status=r.get('s',''),
                               path=r.get('md','') or r.get('o','')))
+    # 按标准库真实目录分类建 StdCatalog 节点，根 → 标准分类 → 标准文档
+    cat = r.get('c','') or '未分类'
+    scid = add_node(nid('stdcat', cat), 'StdCatalog', cat, '标准分类',
+                    '标准与认证知识库目录分类')
+    add_edge(nid('root','tool'), '包含标准分类', scid)
+    add_edge(scid, '收录标准', sid)
 # 标准号 -> 知识点依据 关联后面处理
 std_by_num = {}
 for id,n in nodes.items():
@@ -353,6 +371,12 @@ for r in eq.get('rows', []):
                    props=dict(code=code, model=r.get('eq_model',''), category=r.get('category',''),
                               range=r.get('range',''), accuracy=r.get('accuracy',''),
                               standard=r.get('applicable_std','')[:120]))
+    # 按设备库真实分类建 EqCategory 节点，根 → 设备类别 → 设备
+    ecat = r.get('category','') or '未分类'
+    ecid = add_node(nid('eqcat', ecat), 'EqCategory', ecat, '设备类别',
+                    '测试设备与工装能力库分类')
+    add_edge(nid('root','tool'), '包含设备类别', ecid)
+    add_edge(ecid, '包含设备', eid)
     mi = r.get('measure_items','')
     if mi:
         for it in test_items:

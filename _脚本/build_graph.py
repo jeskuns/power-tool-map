@@ -328,6 +328,8 @@ for r in stds.get('rows', []):
     sid = add_node(nid('std', t), 'Standard', t, '标准',
                    (r.get('c','')+' '+str(r.get('pg',''))).strip(),
                    props=dict(cat=r.get('c',''), year=y, status=r.get('s',''),
+                              doc_name=r.get('n',''), pages=str(r.get('pg','')),
+                              format=r.get('ol',''),
                               path=r.get('md','') or r.get('o','')))
     # 按标准库真实目录分类建 StdCatalog 节点，根 → 标准分类 → 标准文档
     # 文件系统目录残留不是知识分类：归并到有意义的名称
@@ -361,8 +363,19 @@ for c in methods.get('cases', []):
     cid = add_node(nid('testcase', c.get('case_code','')), 'TestCase', nm, '测试用例',
                    (c.get('test_purpose','') or '')[:160],
                    props=dict(code=c.get('case_code',''), test_type=c.get('test_type',''),
-                              std=c.get('applicable_std',''), equipment=c.get('test_equipment',''),
-                              product=c.get('product_category','')))
+                              std=c.get('applicable_std',''), std_version=c.get('std_version',''),
+                              equipment=c.get('test_equipment',''),
+                              product=c.get('product_category',''),
+                              tool_type=c.get('tool_type',''),
+                              judge_rule=(c.get('judge_rule','') or '')[:300],
+                              test_steps=(c.get('test_steps','') or '')[:300],
+                              env_condition=(c.get('env_condition','') or '')[:160],
+                              sample_require=(c.get('sample_require','') or '')[:160],
+                              notes=(c.get('notes','') or '')[:160],
+                              status=c.get('status',''),
+                              effective_date=c.get('effective_date',''),
+                              level=c.get('level',''),
+                              source_id=c.get('source_id','')))
     it = c.get('test_type','')
     if it:
         add_edge(cid, '属于测试项目', nid('testitem', it))
@@ -631,7 +644,8 @@ SUBCATS = [
  ('集团品牌','子品牌',[]),('集团品牌','授权关系',[]),('集团品牌','商标',[]),
  ('标准','国家标准',[]),('标准','行业标准',[]),('标准','国际标准',[]),
  ('标准','企业标准',[]),('标准','认证',[]),
- ('安全','危险类型',[]),('安全','防护要求',[]),('安全','试验项目',[]),('安全','事故案例',[('FailureCase',None)]),
+ ('安全','危险类型',[]),('安全','防护要求',[]),('安全','试验项目',[]),('安全','受试机型',[]),
+ ('安全','事故案例',[('FailureCase',None)]),
  ('工艺','制造工艺',[]),('工艺','装配工艺',[]),('工艺','检测工艺',[('Equipment',None)]),('工艺','表面处理工艺',[]),
  ('供应链','原材料供应商',[]),('供应链','零部件供应商',[]),('供应链','代工厂',[]),
  ('供应链','仓储',[]),('供应链','销售渠道',[]),('供应链','店铺资质',[]),
@@ -706,6 +720,89 @@ for std_name, targets in [
     sid = nid('std', std_name)
     if sid in nodes:
         for tp, sn in targets: add_edge(sid, '适用', sub_ids[(tp,sn)])
+
+# ---------------------------------------------------------------- 9.7 合规审查实例级补强（2026-12-22）
+# 只用真实数据：测试记录库 3601 条 / 955 受试机型、失效案例 93 条、方法库大纲 324 条
+# 打通「受试机型 → 经历测试 / 测试不合格 / 遵循企标 / 涉及失效案例」及标准号细分
+tstat = defaultdict(lambda: dict(cnt=0, bad=0, items=set(), depts=set(), dates=[]))
+for r in recs['rows']:
+    m = (r.get('model') or '').strip()
+    if not m: continue
+    st = tstat[m]
+    st['cnt'] += 1
+    if r.get('res') in ('不合格', '余量小'): st['bad'] += 1
+    if r.get('item'): st['items'].add(r['item'])
+    if r.get('dept'): st['depts'].add(r['dept'])
+    if r.get('date'): st['dates'].append(r['date'])
+
+testmodel_ids = {}
+for m, st in tstat.items():
+    tid = add_node(nid('testmodel', m), 'TestModel', m, '受试机型',
+                   f'测试记录 {st["cnt"]} 次，不合格/余量小 {st["bad"]} 次',
+                   props=dict(测试次数=st['cnt'], 不合格次数=st['bad'],
+                              测试项目='、'.join(sorted(st['items'])),
+                              部门='、'.join(sorted(st['depts'])),
+                              最近日期=max(st['dates']) if st['dates'] else '',
+                              来源='测试记录库'))
+    testmodel_ids[m] = tid
+    add_edge(tid, '归属大类', top_ids['安全'])
+    add_edge(sub_ids[('安全','受试机型')], '归类', tid)
+
+for r in recs['rows']:
+    m = (r.get('model') or '').strip()
+    it = r.get('item','')
+    if not m or not it: continue
+    tm, ti = testmodel_ids.get(m), nid('testitem', it)
+    if tm and ti in nodes:
+        add_edge(tm, '经历测试', ti)
+        if r.get('res') in ('不合格', '余量小'):
+            add_edge(tm, '测试不合格', ti)
+
+for r in fails['rows']:
+    m = (r.get('model') or '').strip()
+    no = r.get('no','')
+    if m in testmodel_ids and no:
+        add_edge(nid('fail', no), '涉及机型', testmodel_ids[m])
+
+# 测试大纲/企标（QJFF/QT 系列）建为 Standard 节点，归属「标准 → 企业标准」
+outline_by_code = defaultdict(lambda: dict(name='', cat='', n=0))
+for o in methods.get('outlines', []):
+    code = o.get('documentCode','')
+    if not code: continue
+    d = outline_by_code[code]
+    d['name'] = o.get('documentName','') or d['name']
+    d['cat'] = o.get('documentCategory','') or d['cat']
+    d['n'] += 1
+for code, d in outline_by_code.items():
+    is_ent = code.startswith('QJFF') or d['cat'] == '企标'
+    cat = '企业标准' if is_ent else '测试大纲'
+    sid = add_node(nid('std', code), 'Standard', code, cat, d['name'],
+                   props=dict(cat=cat, doc_name=d['name'], status='现行',
+                              outline_count=d['n'], source='测试方法与用例库大纲'))
+    add_edge(sid, '归属大类', top_ids['标准'])
+    add_edge(sub_ids[('标准','企业标准')], '归类', sid)
+for o in methods.get('outlines', []):
+    code, am = o.get('documentCode',''), o.get('applicableModels','')
+    if not code or not am: continue
+    sid = nid('std', code)
+    for tok in {t.strip() for t in re.split(r'[、,，/()（）\s]+', am) if t.strip()}:
+        if tok in testmodel_ids:
+            add_edge(testmodel_ids[tok], '遵循企标', sid)
+
+# 按标准号前缀把标准细分到「国家标准 / 国际标准」
+std_prefix = {
+    'GB': r'^(?:GB/T|GB)\s*\d', 'IEC': r'^IEC\s*\d', 'ISO': r'^ISO\s*\d',
+    'CISPR': r'^CISPR\s*\d', 'EN': r'^EN\s*\d', 'UL': r'^UL\s*\d',
+}
+std_sub = {'GB': ('标准','国家标准'), 'IEC': ('标准','国际标准'),
+           'ISO': ('标准','国际标准'), 'CISPR': ('标准','国际标准'),
+           'EN': ('标准','国际标准'), 'UL': ('标准','国际标准')}
+for i, n in list(nodes.items()):
+    if n['t'] != 'Standard': continue
+    for k, pat in std_prefix.items():
+        if re.search(pat, n['n'], re.I) or re.search(pat, n['p'].get('doc_name',''), re.I):
+            add_edge(sub_ids[std_sub[k]], '归类', i)
+            break
 
 # ---------------------------------------------------------------- 10. 悬空边清理 + 输出
 valid = set(nodes.keys())

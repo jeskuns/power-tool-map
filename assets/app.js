@@ -19,6 +19,7 @@ const TYPE_STYLE = {
   Model:       {c:'#60a5fa', r:7,  s:'circle', img:true},
   Standard:    {c:'#c084fc', r:9,  s:'circle'},
   TestItem:    {c:'#34d399', r:10, s:'circle'},
+  TestModel:   {c:'#5eead4', r:8,  s:'circle'},
   TestCase:    {c:'#6ee7b7', r:8,  s:'circle'},
   FailureCase: {c:'#f87171', r:10, s:'circle'},
   Equipment:   {c:'#94a3b8', r:9,  s:'circle'},
@@ -40,7 +41,7 @@ const PALETTES = {
     Root:'#d9a758',PartGroup:'#d18a62',Part:'#c97f66',Function:'#6bb3c4',Motion:'#82c3cf',
     Principle:'#a292c9',SafetyClass:'#c98fa8',PowerSource:'#83b894',UseDomain:'#6eb2a8',
     Brand:'#79aacb',Company:'#8b9ac9',Category:'#cdb36b',Model:'#7da6cc',Standard:'#ae91c4',
-    TestItem:'#7cb59c',TestCase:'#8ec0aa',FailureCase:'#c97b7b',Equipment:'#98a6b5',
+    TestItem:'#7cb59c',TestModel:'#6fb8ac',TestCase:'#8ec0aa',FailureCase:'#c97b7b',Equipment:'#98a6b5',
     KnowledgePoint:'#c28fc0',KPDomain:'#a47dae',StdCatalog:'#9a8bc4',EqCategory:'#8392a2',
     Material:'#d0b06c',FailureMode:'#c87a7a',
     TopCategory:'#d9a758',SubCategory:'#bfa77c',ProductVariety:'#79aacb',
@@ -50,7 +51,7 @@ const PALETTES = {
     Root:'#a8742c',PartGroup:'#b36a45',Part:'#a95f45',Function:'#3d8a9c',Motion:'#4b98a4',
     Principle:'#7b6aa8',SafetyClass:'#a86b85',PowerSource:'#52875e',UseDomain:'#438a7f',
     Brand:'#457d9e',Company:'#5d6ea8',Category:'#9c7d30',Model:'#4d79a8',Standard:'#84659e',
-    TestItem:'#4b8a72',TestCase:'#5e9b83',FailureCase:'#b35e5e',Equipment:'#6b7a8a',
+    TestItem:'#4b8a72',TestModel:'#3f867b',TestCase:'#5e9b83',FailureCase:'#b35e5e',Equipment:'#6b7a8a',
     KnowledgePoint:'#9a6498',KPDomain:'#825b8e',StdCatalog:'#7365a6',EqCategory:'#617082',
     Material:'#9c7a35',FailureMode:'#ad5b5b',
     TopCategory:'#a8742c',SubCategory:'#977f56',ProductVariety:'#457d9e',
@@ -60,7 +61,7 @@ const PALETTES = {
     Root:'#d48a6a',PartGroup:'#dd9b72',Part:'#e2b07a',Function:'#6bb8c4',Motion:'#7fc9cf',
     Principle:'#a796cf',SafetyClass:'#d994b0',PowerSource:'#8fbe92',UseDomain:'#7cc2b2',
     Brand:'#7ab0d4',Company:'#949bd0',Category:'#dcc47a',Model:'#8aaad8',Standard:'#c39ad4',
-    TestItem:'#87c2a5',TestCase:'#9ccdb5',FailureCase:'#d98c8c',Equipment:'#a9b4c0',
+    TestItem:'#87c2a5',TestModel:'#7bc3b4',TestCase:'#9ccdb5',FailureCase:'#d98c8c',Equipment:'#a9b4c0',
     KnowledgePoint:'#d294c4',KPDomain:'#b989c8',StdCatalog:'#b3a2d8',EqCategory:'#96a3b2',
     Material:'#d6b884',FailureMode:'#d78787',
     TopCategory:'#d48a6a',SubCategory:'#c9ac86',ProductVariety:'#7ab0d4',
@@ -83,7 +84,7 @@ const TYPE_LABEL = {
   Root:'根',PartGroup:'零部件系统',Part:'零部件',Function:'功能',Motion:'运动方式',
   Principle:'技术原理',SafetyClass:'防护等级',PowerSource:'动力源',UseDomain:'用途领域',
   Brand:'品牌',Company:'集团',Category:'品类',Model:'型号',Standard:'标准',
-  TestItem:'测试项目',TestCase:'测试用例',FailureCase:'失效案例',Equipment:'设备',
+  TestItem:'测试项目',TestModel:'受试机型',TestCase:'测试用例',FailureCase:'失效案例',Equipment:'设备',
   KnowledgePoint:'知识点',KPDomain:'知识点领域',StdCatalog:'标准分类',EqCategory:'设备类别',
   Material:'材料',FailureMode:'失效模式',TopCategory:'顶层类目',SubCategory:'子类目',
   ProductVariety:'产品品种',Property:'功能参数',ControlFeature:'控制功能'
@@ -114,7 +115,7 @@ async function init(){
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
   fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261222e');
+    const resp = await fetch('data/graph.json?v=20261222f');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -487,6 +488,7 @@ const ICON_GLYPHS = {
   Model:'<path d="M12 28h7M12 34h7M10 31h5"/><rect x="19" y="23" width="24" height="16" rx="3"/><path d="M28 39l-3 12h9l2-12"/>',
   Standard:'<path d="M18 12h20l8 8v32H18z"/><path d="M38 12v8h8M24 30h16M24 38h12M24 46h14"/>',
   TestItem:'<rect x="18" y="16" width="28" height="36" rx="3"/><path d="M26 12h12v8H26zM25 31l4 4 10-10"/>',
+  TestModel:'<rect x="14" y="22" width="36" height="22" rx="3"/><path d="M20 22v-6h24v6M22 33h6M36 33h6M22 44v5M42 44v5"/>',
   TestCase:'<path d="M16 20l4 4 6-7M16 36l4 4 6-7M32 22h15M32 38h15"/>',
   FailureCase:'<path d="M32 13l20 35H12z"/><path d="M32 26v10M32 41v2"/>',
   Equipment:'<circle cx="32" cy="34" r="15"/><path d="M32 34l8-8M24 18h16"/><circle cx="32" cy="34" r="2" fill="{{C}}"/>',

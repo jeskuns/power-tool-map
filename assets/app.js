@@ -94,7 +94,7 @@ const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion',
   'EqCategory','Material','FailureMode','ProductVariety'];
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
-let treeMode=true, treePath=[], treeDepth={}, treeCapped=0;
+let treeMode=true, treePath=[], treeDepth={}, treeCapped=0, extraIds=new Set(), layoutAnim=null;
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
@@ -145,7 +145,6 @@ async function init(){
   document.getElementById('meta-info').textContent =
     `${Object.keys(G.meta.types).length} 类实体 · ${Object.keys(G.meta.rels).length} 种关系 · 全图零孤立`;
   resetView();
-  document.getElementById('btn-mode').classList.add('active');
   document.getElementById('loading').classList.add('hide');
 }
 
@@ -173,22 +172,11 @@ function resetView(){
   const rid=nidRoot();
   tx=0; ty=0; scale=1;
   selectedId=null; document.getElementById('detail').classList.add('hidden');
-  if(treeMode && rid){
-    treePath=[rid]; treeDepth={[rid]:0}; treeCapped=0;
-    visible=new Set([rid]);
-    G.nodes.forEach(n=>{ if(n.t==='TopCategory'){ visible.add(n.id); treeDepth[n.id]=1; } });
-    focusId=rid;
-    layoutTree(); updateCrumb(); setTimeout(fitView,30);
-    return;
-  }
-  visible = new Set();
-  G.nodes.forEach(n=>{ if(CORE_TYPES.includes(n.t)) visible.add(n.id); });
-  trimVisible();
-  focusId = rid;
-  seedPositions();
-  if(focusId&&byId[focusId]){ byId[focusId].x=W/2; byId[focusId].y=H/2; }
-  alpha = 1; kick();
-  updateCrumb();
+  treeMode=true; treePath=[rid]; treeDepth={[rid]:0}; treeCapped=0; extraIds=new Set();
+  visible=new Set([rid]);
+  G.nodes.forEach(n=>{ if(n.t==='TopCategory'){ visible.add(n.id); treeDepth[n.id]=1; } });
+  focusId=rid;
+  layoutTree(false); updateCrumb(); setTimeout(fitView,40);
 }
 function nidRoot(){ return ROOT_ID; }
 
@@ -240,43 +228,61 @@ function hierarchyChildren(id){
   treeCapped=Math.max(0,out.length-DOWN_CAP);
   return out.slice(0,DOWN_CAP);
 }
-function layoutTree(){
+function layoutTree(animate){
   const cx=W/2, cy=H/2, rid=nidRoot(), anchor=-Math.PI/2;
   const maxD=Math.max(1, treePath.length);
   const baseR=Math.max(150, Math.min(W,H)/(maxD+1.7));
-  // 已下钻路径沿一条射线由根向外排列，避免与下级射线交叠
+  const targets={};
   treePath.forEach((id,i)=>{
-    const n=byId[id]; if(!n) return;
     const rad=i*baseR;
-    n.x=i===0?cx:cx+Math.cos(anchor)*rad;
-    n.y=i===0?cy:cy+Math.sin(anchor)*rad;
-    n.vx=0; n.vy=0; treeDepth[id]=i;
+    targets[id]={x:i===0?cx:cx+Math.cos(anchor)*rad, y:i===0?cy:cy+Math.sin(anchor)*rad};
+    treeDepth[id]=i;
   });
-  // 当前节点的下级在其外侧扇形展开
-  const children=[...visible].filter(id=>!treePath.includes(id)).sort((a,b)=>degree(b)-degree(a));
+  const children=[...visible].filter(id=>!treePath.includes(id)).sort((a,b)=>{
+    const ap=extraIds.has(a)?1:0, bp=extraIds.has(b)?1:0;
+    return ap-bp || degree(b)-degree(a);
+  });
   const cnt=children.length, full=treePath.length===1;
-  const span=full?Math.PI*2:Math.min(Math.PI*1.38, 1.8+cnt*0.02);
+  const span=full?Math.PI*2:Math.min(Math.PI*1.5, 1.8+cnt*0.02);
   const rad=treePath.length*baseR;
   children.forEach((id,i)=>{
-    const node=byId[id]; if(!node) return;
     const a=full ? anchor+span*i/Math.max(cnt,1)
                  : anchor-span/2+(cnt===1?span/2:span*i/(cnt-1));
-    node.x=cx+Math.cos(a)*rad; node.y=cy+Math.sin(a)*rad;
-    node.vx=0; node.vy=0; treeDepth[id]=treePath.length;
+    targets[id]={x:cx+Math.cos(a)*rad, y:cy+Math.sin(a)*rad};
+    treeDepth[id]=treePath.length;
   });
-  if(rid&&byId[rid]){ byId[rid].x=cx; byId[rid].y=cy; }
-  alpha=1; kick();
+  if(rid&&byId[rid]) targets[rid]={x:cx,y:cy};
+  if(animate===false){
+    Object.entries(targets).forEach(([id,p])=>{
+      const n=byId[id]; if(!n) return;
+      n.x=p.x; n.y=p.y; n.vx=0; n.vy=0;
+    });
+    alpha=0; kick(); return;
+  }
+  animateLayout(targets);
+}
+function animateLayout(targets){
+  const from={}, to={};
+  Object.entries(targets).forEach(([id,p])=>{
+    const n=byId[id]; if(!n) return;
+    const parent=byId[treePath[treePath.length-1]];
+    const ox=isFinite(n.x)?n.x:(parent&&isFinite(parent.x)?parent.x:W/2);
+    const oy=isFinite(n.y)?n.y:(parent&&isFinite(parent.y)?parent.y:H/2);
+    from[id]={x:ox,y:oy}; to[id]=p;
+    n.x=ox; n.y=oy; n.vx=0; n.vy=0;
+  });
+  layoutAnim={t0:performance.now(), dur:620, from, to};
+  kick();
 }
 function updateCrumb(){
   const el=document.getElementById('crumb'); if(!el) return;
-  if(!treeMode){ el.innerHTML='<span class="cnext">自由探索模式：双击展开、右键收起</span>'; return; }
   const parts=treePath.map((id,i)=>{
     const n=byId[id]; if(!n) return '';
     const cur=i===treePath.length-1?' cur':'';
     return `<button class="cb${cur}" data-id="${id}" title="${esc(n.n)}">${esc(n.n)}</button>`;
   }).filter(Boolean);
   el.innerHTML=parts.join('<span class="sep">›</span>')+
-    `<span class="cnext">${treeCapped>0?' · 下级还有 '+treeCapped+' 项未显示':''}</span>`;
+    `<span class="cnext">${extraIds.size?' · 已叠加 '+extraIds.size+' 个邻居':''}${treeCapped>0?' · 另有 '+treeCapped+' 项未显示':''}</span>`;
   el.querySelectorAll('.cb').forEach(b=>{
     b.onclick=()=>{ const i=treePath.indexOf(b.dataset.id); if(i>=0) drillDown(treePath[i]); };
   });
@@ -297,6 +303,7 @@ function drillDown(id, opts){
   const children=hierarchyChildren(id);
   visible=new Set(treePath);
   treeDepth={};
+  extraIds=new Set();
   treePath.forEach((pid,i)=>{ treeDepth[pid]=i; });
   children.forEach(c=>{ visible.add(c.id); treeDepth[c.id]=treePath.length; });
   focusId=id;
@@ -304,14 +311,25 @@ function drillDown(id, opts){
   select(id);
   updateCrumb();
   if(opts.focus) centerOn(id);
-  setTimeout(fitView,30);
+  setTimeout(fitView,650);
   return children.length;
 }
-function setTreeMode(on){
-  treeMode=!!on;
-  const btn=document.getElementById('btn-mode');
-  if(btn){ btn.textContent=treeMode?'❖ 层级下钻':'✦ 自由探索'; btn.classList.toggle('active',treeMode); }
-  resetView();
+function expandNeighbors(){
+  const id=selectedId||treePath[treePath.length-1]||nidRoot();
+  if(!byId[id]) return;
+  visible.add(id); extraIds=new Set();
+  const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
+  let added=0;
+  for(const e of inc){
+    const other=e.s===id?e.t:e.s;
+    if(treePath.includes(other)||visible.has(other)||!byId[other]) continue;
+    visible.add(other); extraIds.add(other); added++;
+    if(added>=PREFETCH) break;
+  }
+  treeCapped=Math.max(0, inc.length-added);
+  layoutTree(); updateCrumb();
+  if(selectedId) select(selectedId);
+  setTimeout(fitView,650);
 }
 
 function seedPositions(){
@@ -357,6 +375,11 @@ function expandNode(id, opts){
 }
 function collapseNode(id){
   if(treeMode){
+    if(extraIds.size){
+      extraIds.forEach(x=>visible.delete(x)); extraIds=new Set();
+      layoutTree(); updateCrumb();
+      return;
+    }
     const i=treePath.indexOf(id);
     if(i>0) drillDown(treePath[i-1]);
     return;
@@ -375,18 +398,23 @@ function isPinned(id){
   // 核心类型始终保留
   return CORE_TYPES.includes(byId[id]?.t);
 }
-function expandAll(){
-  if(treeMode){ setTreeMode(false); }
-  let added=0;
-  [...visible].forEach(id=>{ const a=expandNode(id); if(a)added+=a; });
-  if(!added) alert('当前可见节点的所有邻居都已展开');
-}
+function expandAll(){ expandNeighbors(); }
 function updateStat(){
   // 可选：显示当前可见数量
 }
 
 // ---------- 力导向模拟 ----------
 function tick(){
+  if(layoutAnim){
+    const p=Math.min(1,(performance.now()-layoutAnim.t0)/layoutAnim.dur);
+    const e=1-Math.pow(1-p,3);
+    Object.entries(layoutAnim.to).forEach(([id,t])=>{
+      const n=byId[id], f=layoutAnim.from[id]; if(!n||!f) return;
+      n.x=f.x+(t.x-f.x)*e; n.y=f.y+(t.y-f.y)*e; n.vx=0; n.vy=0;
+    });
+    if(p>=1) layoutAnim=null;
+    return;
+  }
   if(treeMode){ alpha=0; return; }
   const ids=[...visible].filter(id=>byId[id]&&isFinite(byId[id].x)&&isFinite(byId[id].y));
   const k = Math.sqrt((W*H)/Math.max(ids.length,1))*0.82;
@@ -432,7 +460,7 @@ function tick(){
   if(alpha<0.02) alpha=0.02;
 }
 function kick(){ if(!raf) raf=requestAnimationFrame(loop); }
-function loop(){ tick(); draw(); if(alpha>0.021 || dragNode || panning) raf=requestAnimationFrame(loop); else raf=null; }
+function loop(){ tick(); draw(); if(alpha>0.021 || dragNode || panning || layoutAnim) raf=requestAnimationFrame(loop); else raf=null; }
 
 // ---------- 绘制 ----------
 // 节点世界半径：按屏幕最小尺寸兜底，缩小时根节点与图片节点仍清晰可点
@@ -762,7 +790,7 @@ function bindUI(){
   c.addEventListener('dblclick',e=>{
     const r=c.getBoundingClientRect(), sx=e.clientX-r.left, sy=e.clientY-r.top;
     const id=hitTest(sx,sy);
-    if(id){ expandNode(id,{focus:true}); select(id); }
+    if(id){ selectedId=id; expandNeighbors(); select(id); }
   });
   c.addEventListener('contextmenu',e=>{e.preventDefault();
     const r=c.getBoundingClientRect(); const id=hitTest(e.clientX-r.left,e.clientY-r.top);
@@ -787,7 +815,6 @@ function bindUI(){
   document.querySelectorAll('.theme-switch button').forEach(b=>{
     b.onclick=()=>applyTheme(b.dataset.theme);
   });
-  document.getElementById('btn-mode').onclick=()=>setTreeMode(!treeMode);
   document.getElementById('btn-reset').onclick=resetView;
   document.getElementById('btn-expand-all').onclick=expandAll;
   document.getElementById('btn-fit').onclick=fitView;
@@ -802,7 +829,6 @@ function bindUI(){
   document.getElementById('detail-close').onclick=()=>{
     document.getElementById('detail').classList.add('hidden');selectedId=null;kick();
   };
-  document.getElementById('detail-focus').onclick=()=>{ if(selectedId){expandNode(selectedId,{focus:true});} };
   bindSearch();
 }
 
@@ -904,10 +930,12 @@ function select(id){
   });
   const drill=document.getElementById('detail-drill');
   if(drill){
-    const next=treeMode?hierarchyChildren(id):[];
-    drill.textContent=treeMode?(next.length?`↳ 展开下一级（${next.length} 项）`:'● 已是末级，无更细分支'):'↳ 切到层级下钻';
-    drill.disabled=treeMode&&!next.length;
-    drill.onclick=()=>{ if(treeMode){ if(next.length) drillDown(id); } else setTreeMode(true); };
+    const capBefore=treeCapped;
+    const next=hierarchyChildren(id);
+    treeCapped=capBefore; // 保留「叠加邻居」时的未显示计数
+    drill.textContent=next.length?`↳ 展开下一级（${next.length} 项）`:'● 已是末级，无更细分支';
+    drill.disabled=!next.length;
+    drill.onclick=()=>{ if(next.length) drillDown(id); };
   }
 }
 function propLabel(k){

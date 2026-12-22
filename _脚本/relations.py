@@ -48,7 +48,12 @@ def augment_relations(nodes, edges):
 
     # 2) 知识点之间
     kps = [n for n in byid.values() if n.get('t') == 'KnowledgePoint']
+    # 度数从已有补边初始化，保证脚本可重复运行（幂等）：复跑不会因上限重置又追加边
     deg = defaultdict(int)
+    for e in edges:
+        if e['r'] in ('共同依据标准', '相关知识点'):
+            deg[e['s']] += 1
+            deg[e['t']] += 1
 
     # 2a) 依据同一标准
     by_std = defaultdict(list)

@@ -198,6 +198,42 @@ def find_logo(name, en=''):
         if (name and (name in core or core in name)) or (en and en.lower()==core.lower()):
             return 'assets/thumbs/logos/'+f
     return ''
+# 集团 logo 源目录（竞品型号库/图片数据/groups），全部有图，按名称匹配
+GROUP_LOGO_DIR = os.path.join(ROOT, '电动工具竞品型号库', '图片数据', 'groups')
+group_logo_files = [f for f in os.listdir(GROUP_LOGO_DIR)
+                    if f.lower().endswith(('.png','.jpg','.jpeg','.svg','.webp'))
+                    and not f.startswith('_') and '渠道自有品牌' not in f and '备份' not in f] \
+                   if os.path.isdir(GROUP_LOGO_DIR) else []
+GROUP_ALIAS = {
+    '博世':'Bosch','Robert Bosch':'Bosch','Robert Bosch 博世集团':'Robert Bosch',
+    '牧田':'Makita','东成集团':'东成','安海':'EINHELL','泉峰':'Chervon','格力博':'Greenworks',
+    '得力集团':'得力','麦太保':'Metabo','费斯托':'Festool','泛音':'FEIN','喜利得':'Hilti',
+    '高壹工机':'HiKOKI','宝时得':'Positec','Positec 宝时得':'Positec','浙江中坚':'中坚',
+    '浙江博大':'博大','江苏大艺':'大艺','浙江亚特':'亚特','宁波大叶':'大叶','锐奇':'锐奇',
+    '锐奇股份 KEN':'锐奇','华丽电器制造有限公司':'华丽','SBD':'Stanley Black & Decker',
+    'Stanley Black & Decker':'Stanley','Vontier / Fortive':'Vontier',
+    'KKR / HiKOKI 高壹工机':'HiKOKI','ITW / Paslode':'ITW','ITW 伊利诺伊工具':'ITW',
+    'KEYSTONE ELECTRICAL (ZHEJIANG) Co., LTD.':'KEYSTONE','Atlas Copco':'Atlas',
+    '巨星科技 GreatStar':'巨星','Snap-on 实耐宝':'Snap-on','Emerson':'Emerson',
+    'Husqvarna':'Husqvarna','INGCO':'INGCO','Apex Tool Group':'Apex'
+}
+def find_group_logo(name):
+    if not name: return ''
+    keys = [name]
+    alias = GROUP_ALIAS.get(name,'')
+    if alias: keys.append(alias)
+    norm = lambda s: re.sub(r'[\s_\-—·()（）]','',s).lower()
+    for k in keys:
+        for f in group_logo_files:
+            if norm(os.path.splitext(f)[0]) == norm(k):
+                return 'assets/thumbs/groups/'+f
+    for f in sorted(group_logo_files, key=lambda x:(not x.lower().endswith('.png'), x)):
+        stem = norm(os.path.splitext(f)[0])
+        for k in keys:
+            kk = norm(k)
+            if len(kk)>=2 and (kk in stem or stem in kk):
+                return 'assets/thumbs/groups/'+f
+    return ''
 for br in brand_rows:
     b = br.get('name','')
     if not b: continue
@@ -208,7 +244,8 @@ for br in brand_rows:
                               count=br.get('count',0), company=comp, group=group),
                    img=find_logo(b, br.get('en','')))
     if comp:
-        cid = add_node(nid('company', comp), 'Company', comp, '集团/公司', group or comp)
+        cid = add_node(nid('company', comp), 'Company', comp, '集团/公司', group or comp,
+                       img=find_group_logo(comp))
         add_edge(cid, '拥有品牌', bid)
 
 # ---------------------------------------------------------------- 3. 品类归一化
@@ -532,6 +569,143 @@ _m = by_name_map()
 for name, desc, links in SUPP_FAILS:
     fid = add_node(nid('failmode', name), 'FailureMode', name, '典型失效模式', desc)
     for rel, t, tgt in links: L(fid, rel, t, tgt, _m)
+
+# ---------------------------------------------------------------- 9.6 顶层类目重构（用户拍板 2026-12-22）
+# 顶层按实体类型切（产品/结构/功能/材料/集团品牌/标准/安全/工艺/供应链/使用维护/市场），
+# 不按工具品种切；「电动工具/园林工具/锂电工具」是产品实体，与材料/标准/品牌平级。
+ROOT_ID = nid('root','tool')
+# 1) 根节点只连 11 大类，清掉旧的全部出边与标准库目录节点
+edges[:] = [e for e in edges if e['s'] != ROOT_ID]
+catalog_ids = {i for i,n in nodes.items() if n['t']=='StdCatalog'}
+for i in catalog_ids: nodes.pop(i, None)
+edges[:] = [e for e in edges
+            if e['s'] not in catalog_ids and e['t'] not in catalog_ids]
+
+TOP_CATS = [
+ ('产品','整机、部件、配件耗材与产品品种'),
+ ('结构','结构形式、传动方式、防护结构、绝缘结构与人机外观'),
+ ('功能','作业功能、功能参数与控制功能'),
+ ('材料','金属、工程塑料、绝缘、磁性、电池材料与表面处理'),
+ ('集团品牌','品牌、集团母公司、子品牌、授权关系与商标'),
+ ('标准','国家标准、行业标准、国际标准、企业标准与认证'),
+ ('安全','危险类型、防护要求、试验项目与事故案例'),
+ ('工艺','制造、装配、检测与表面处理工艺'),
+ ('供应链','供应商、代工厂、仓储与销售渠道（店铺资质属渠道属性）'),
+ ('使用与维护','应用场景、作业环境、操作步骤、维护保养、故障现象与维修方案'),
+ ('市场','价格区间、销量、用户评价、竞品与需求层级'),
+]
+top_ids = {}
+for name, desc in TOP_CATS:
+    tid = add_node(nid('top', name), 'TopCategory', name, '顶层类目', desc)
+    top_ids[name] = tid
+    add_edge(ROOT_ID, '涵盖大类', tid)
+
+# 2) 现有实体按类型挂到对应大类（不改原有边，只增加归属边）
+TYPE_TO_TOP = {
+ 'PartGroup':'结构','Part':'产品','Function':'功能','Motion':'结构','Principle':'功能',
+ 'SafetyClass':'结构','PowerSource':'结构','UseDomain':'使用与维护','KPDomain':'安全',
+ 'Brand':'集团品牌','Company':'集团品牌','Category':'产品','Standard':'标准',
+ 'TestItem':'安全','TestCase':'安全','FailureCase':'安全','Equipment':'工艺',
+ 'EqCategory':'工艺','KnowledgePoint':'安全','Material':'材料','FailureMode':'安全'
+}
+_by_type = defaultdict(list)
+for i,n in nodes.items(): _by_type[n['t']].append(i)
+for t, top in TYPE_TO_TOP.items():
+    for i in _by_type[t]: add_edge(i, '归属大类', top_ids[top])
+
+# 3) 子类目：归属大类 → 细分 → 子类目 → 归类 → 实体
+# 店铺资质放供应链/销售渠道，不进品牌层
+SUBCATS = [
+ ('产品','整机',[]),('产品','部件',[]),('产品','配件耗材',[]),
+ ('产品','钻孔工具',[('Function','钻孔')]),('产品','切割工具',[('Function','切割')]),
+ ('产品','磨削工具',[('Function','打磨')]),('产品','紧固工具',[('Function','紧固')]),
+ ('产品','园林工具',[('Function','园林养护')]),('产品','测量工具',[]),
+ ('结构','结构形式',[]),('结构','传动方式',[]),('结构','防护结构',[]),
+ ('结构','绝缘结构',[('SafetyClass','Ⅰ类工具'),('SafetyClass','Ⅱ类工具'),('SafetyClass','Ⅲ类工具')]),
+ ('结构','人机与外观',[]),
+ ('功能','作业功能',[('Function','钻孔'),('Function','切割'),('Function','打磨'),('Function','紧固')]),
+ ('功能','功能参数',[]),('功能','控制功能',[]),
+ ('材料','金属材料',[]),('材料','工程塑料',[]),('材料','绝缘材料',[]),
+ ('材料','磁性材料',[]),('材料','电池材料',[]),('材料','表面处理',[]),
+ ('集团品牌','品牌',[('Brand',None)]),('集团品牌','集团母公司',[('Company',None)]),
+ ('集团品牌','子品牌',[]),('集团品牌','授权关系',[]),('集团品牌','商标',[]),
+ ('标准','国家标准',[]),('标准','行业标准',[]),('标准','国际标准',[]),
+ ('标准','企业标准',[]),('标准','认证',[]),
+ ('安全','危险类型',[]),('安全','防护要求',[]),('安全','试验项目',[]),('安全','事故案例',[('FailureCase',None)]),
+ ('工艺','制造工艺',[]),('工艺','装配工艺',[]),('工艺','检测工艺',[('Equipment',None)]),('工艺','表面处理工艺',[]),
+ ('供应链','原材料供应商',[]),('供应链','零部件供应商',[]),('供应链','代工厂',[]),
+ ('供应链','仓储',[]),('供应链','销售渠道',[]),('供应链','店铺资质',[]),
+ ('使用与维护','应用场景',[('UseDomain',None)]),('使用与维护','作业环境',[]),
+ ('使用与维护','操作步骤',[]),('使用与维护','维护保养',[]),
+ ('使用与维护','故障现象',[('FailureMode',None)]),('使用与维护','维修方案',[]),
+ ('使用与维护','使用寿命',[]),
+ ('市场','价格区间',[]),('市场','销量',[]),('市场','用户评价',[]),('市场','竞品',[]),('市场','需求层级',[]),
+]
+sub_ids = {}
+for top, name, links in SUBCATS:
+    sid = add_node(nid('subcat', top+'/'+name), 'SubCategory', name, '子类目',
+                   f'{top} → {name}')
+    sub_ids[(top,name)] = sid
+    add_edge(top_ids[top], '细分', sid)
+    for t, nm in links:
+        for i in _by_type.get(t, []):
+            if nm is None or nodes[i]['n'] == nm:
+                add_edge(sid, '归类', i)
+
+# 4) 叶片熵增：材料/参数/认证等实体（用户列出的具体项）
+LEAF_MATERIALS = [
+ ('工程塑料',['PA6','PA66','PBT','ABS']),('绝缘材料',['云母','环氧树脂']),
+ ('磁性材料',['钕铁硼磁钢']),('电池材料',['三元正极材料','磷酸铁锂']),
+ ('金属材料',['硅钢片','铝合金']),('表面处理',['镀锌','发黑'])
+]
+for parent, names in LEAF_MATERIALS:
+    for nm in names:
+        mid = add_node(nid('material', nm), 'Material', nm, parent, f'{parent}：{nm}')
+        add_edge(sub_ids[('材料',parent)], '归类', mid)
+        add_edge(mid, '归属大类', top_ids['材料'])
+# 功能参数与控制功能实体
+for nm in ['转速','扭矩','功率','夹持规格']:
+    pid = add_node(nid('param', nm), 'Property', nm, '功能参数', f'功能参数：{nm}')
+    add_edge(sub_ids[('功能','功能参数')], '归类', pid)
+for nm in ['调速','软启动','无刷控制','恒扭']:
+    cid = add_node(nid('control', nm), 'ControlFeature', nm, '控制功能', f'控制功能：{nm}')
+    add_edge(sub_ids[('功能','控制功能')], '归类', cid)
+# 安全试验项目
+for nm in ['空载试验','绝缘电阻测量','耐压']:
+    tid = add_node(nid('testitem', nm), 'TestItem', nm, '试验项目', f'安全试验项目：{nm}')
+    add_edge(sub_ids[('安全','试验项目')], '归类', tid)
+# 认证实体
+for nm in ['CE 认证','3C 认证']:
+    cid = add_node(nid('std', nm), 'Standard', nm, '认证', f'认证：{nm}')
+    add_edge(sub_ids[('标准','认证')], '归类', cid)
+# 产品品种实体（品种是产品实体，不是类目）
+for nm, fn in [('电动工具','钻孔'),('园林工具','园林养护'),('锂电工具','紧固')]:
+    vid = add_node(nid('variety', nm), 'ProductVariety', nm, '产品品种', f'产品品种：{nm}')
+    add_edge(sub_ids[('产品','整机')], '归类', vid)
+    fid = nid('func', fn)
+    if fid in nodes: add_edge(vid, '典型功能', fid)
+
+# 5) 材料—产品「使用」、标准—产品「适用」：类目级关系（逐型号/逐材料实例需字段数据补充）
+_use = defaultdict(list)
+for parent, names in LEAF_MATERIALS:
+    for nm in names: _use[parent].append(nid('material', nm))
+for parent, targets in [
+ ('工程塑料',[('产品','部件')]),('绝缘材料',[('结构','绝缘结构')]),
+ ('磁性材料',[('产品','部件')]),('电池材料',[('产品','部件')]),
+ ('金属材料',[('结构','结构形式')]),('表面处理',[('结构','人机与外观')])
+]:
+    for mid in _use.get(parent, []):
+        for tp, sn in targets: add_edge(mid, '使用', sub_ids[(tp,sn)])
+for std_name, targets in [
+ ('GB/T 3883.1-2014',[('产品','整机')]),
+ ('GB/T 3883.201-2026',[('产品','钻孔工具')]),
+ ('GB/T 3883.203-2025',[('产品','磨削工具')]),
+ ('GB 4343.1-2024',[('产品','整机')]),
+ ('GB 31241-2022',[('产品','部件')])
+]:
+    sid = nid('std', std_name)
+    if sid in nodes:
+        for tp, sn in targets: add_edge(sid, '适用', sub_ids[(tp,sn)])
 
 # ---------------------------------------------------------------- 10. 悬空边清理 + 输出
 valid = set(nodes.keys())

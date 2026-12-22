@@ -27,7 +27,12 @@ const TYPE_STYLE = {
   StdCatalog:  {c:'#c4b5fd', r:11, s:'diamond'},
   EqCategory:  {c:'#64748b', r:11, s:'diamond'},
   Material:    {c:'#fbbf24', r:10, s:'diamond'},
-  FailureMode: {c:'#ef4444', r:10, s:'circle'}
+  FailureMode: {c:'#ef4444', r:10, s:'circle'},
+  TopCategory: {c:'#e0b050', r:18, s:'diamond'},
+  SubCategory: {c:'#c9a66b', r:10, s:'circle'},
+  ProductVariety:{c:'#79aacb', r:12, s:'circle'},
+  Property:    {c:'#8ec0aa', r:9, s:'circle'},
+  ControlFeature:{c:'#a292c9', r:9, s:'circle'}
 };
 // 三套护眼配色：暗色（柔和墨蓝）/ 亮色（暖米纸）/ 彩色（低饱和莫兰迪）
 const PALETTES = {
@@ -37,7 +42,9 @@ const PALETTES = {
     Brand:'#79aacb',Company:'#8b9ac9',Category:'#cdb36b',Model:'#7da6cc',Standard:'#ae91c4',
     TestItem:'#7cb59c',TestCase:'#8ec0aa',FailureCase:'#c97b7b',Equipment:'#98a6b5',
     KnowledgePoint:'#c28fc0',KPDomain:'#a47dae',StdCatalog:'#9a8bc4',EqCategory:'#8392a2',
-    Material:'#d0b06c',FailureMode:'#c87a7a'
+    Material:'#d0b06c',FailureMode:'#c87a7a',
+    TopCategory:'#d9a758',SubCategory:'#bfa77c',ProductVariety:'#79aacb',
+    Property:'#8ec0aa',ControlFeature:'#a292c9'
   },
   light: {
     Root:'#a8742c',PartGroup:'#b36a45',Part:'#a95f45',Function:'#3d8a9c',Motion:'#4b98a4',
@@ -45,7 +52,9 @@ const PALETTES = {
     Brand:'#457d9e',Company:'#5d6ea8',Category:'#9c7d30',Model:'#4d79a8',Standard:'#84659e',
     TestItem:'#4b8a72',TestCase:'#5e9b83',FailureCase:'#b35e5e',Equipment:'#6b7a8a',
     KnowledgePoint:'#9a6498',KPDomain:'#825b8e',StdCatalog:'#7365a6',EqCategory:'#617082',
-    Material:'#9c7a35',FailureMode:'#ad5b5b'
+    Material:'#9c7a35',FailureMode:'#ad5b5b',
+    TopCategory:'#a8742c',SubCategory:'#977f56',ProductVariety:'#457d9e',
+    Property:'#4b8a72',ControlFeature:'#7b6aa8'
   },
   color: {
     Root:'#d48a6a',PartGroup:'#dd9b72',Part:'#e2b07a',Function:'#6bb8c4',Motion:'#7fc9cf',
@@ -53,7 +62,9 @@ const PALETTES = {
     Brand:'#7ab0d4',Company:'#949bd0',Category:'#dcc47a',Model:'#8aaad8',Standard:'#c39ad4',
     TestItem:'#87c2a5',TestCase:'#9ccdb5',FailureCase:'#d98c8c',Equipment:'#a9b4c0',
     KnowledgePoint:'#d294c4',KPDomain:'#b989c8',StdCatalog:'#b3a2d8',EqCategory:'#96a3b2',
-    Material:'#d6b884',FailureMode:'#d78787'
+    Material:'#d6b884',FailureMode:'#d78787',
+    TopCategory:'#d48a6a',SubCategory:'#c9ac86',ProductVariety:'#7ab0d4',
+    Property:'#87c2a5',ControlFeature:'#a796cf'
   }
 };
 const THEME_CANVAS = {
@@ -74,11 +85,12 @@ const TYPE_LABEL = {
   Brand:'品牌',Company:'集团',Category:'品类',Model:'型号',Standard:'标准',
   TestItem:'测试项目',TestCase:'测试用例',FailureCase:'失效案例',Equipment:'设备',
   KnowledgePoint:'知识点',KPDomain:'知识点领域',StdCatalog:'标准分类',EqCategory:'设备类别',
-  Material:'材料',FailureMode:'失效模式'
+  Material:'材料',FailureMode:'失效模式',TopCategory:'顶层类目',SubCategory:'子类目',
+  ProductVariety:'产品品种',Property:'功能参数',ControlFeature:'控制功能'
 };
-const CORE_TYPES = ['Root','PartGroup','Part','Function','Motion','Principle',
+const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion','Principle',
   'SafetyClass','PowerSource','UseDomain','Category','Brand','Company','TestItem','KPDomain',
-  'StdCatalog','EqCategory','Material','FailureMode'];
+  'EqCategory','Material','FailureMode','ProductVariety'];
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
 let canvas, ctx, W, H, dpr=1;
@@ -102,7 +114,7 @@ async function init(){
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
   fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261222d');
+    const resp = await fetch('data/graph.json?v=20261222e');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -483,7 +495,12 @@ const ICON_GLYPHS = {
   StdCatalog:'<path d="M12 20h14l4 5h22v27H12z"/><path d="M12 30h40"/>',
   EqCategory:'<rect x="14" y="26" width="36" height="24" rx="3"/><path d="M24 26v-6h16v6M14 36h36M29 36h6"/>',
   Material:'<path d="M32 13L12 23l20 10 20-10zM12 33l20 10 20-10M12 43l20 10 20-10"/>',
-  FailureMode:'<path d="M32 13a19 19 0 0 1 19 19M13 32a19 19 0 0 1 19-19"/><path d="M24 24l16 16M40 24L24 40"/><path d="M32 45v7"/>'
+  FailureMode:'<path d="M32 13a19 19 0 0 1 19 19M13 32a19 19 0 0 1 19-19"/><path d="M24 24l16 16M40 24L24 40"/><path d="M32 45v7"/>',
+  TopCategory:'<rect x="12" y="12" width="18" height="18" rx="2"/><rect x="34" y="12" width="18" height="18" rx="2"/><rect x="12" y="34" width="18" height="18" rx="2"/><rect x="34" y="34" width="18" height="18" rx="2"/>',
+  SubCategory:'<rect x="13" y="13" width="24" height="24" rx="2"/><rect x="27" y="27" width="24" height="24" rx="2"/>',
+  ProductVariety:'<path d="M12 28h7M12 34h7M10 31h5"/><rect x="19" y="23" width="24" height="16" rx="3"/><path d="M28 39l-3 12h9l2-12"/>',
+  Property:'<path d="M16 20h32M16 32h32M16 44h32"/><circle cx="26" cy="20" r="3" fill="{{C}}"/><circle cx="40" cy="32" r="3" fill="{{C}}"/><circle cx="22" cy="44" r="3" fill="{{C}}"/>',
+  ControlFeature:'<path d="M20 16v32M32 16v32M44 16v32"/><path d="M14 26h12M26 40h12M38 22h12"/>'
 };
 // 11 个品类专属工具剪影
 const CAT_GLYPHS = {

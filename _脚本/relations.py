@@ -12,13 +12,8 @@ STOP = set('的 了 和 与 在 是 有 及 等 为 对 中 上 下 不 可 以 
 STD_RE = re.compile(r'(?:GB/?T?\s?|IEC|EN|ISO|CISPR|UL)\s*[\d\.]+(?:-\d+)?')
 WORD_RE = re.compile(r'[\u4e00-\u9fff]{2,4}')
 
-# 根节点 -> 顶层概念：关系名
-ROOT_LINKS = {
-    'PartGroup':'包含系统', 'Function':'涵盖功能', 'Principle':'依据原理',
-    'SafetyClass':'防护等级', 'PowerSource':'动力来源', 'UseDomain':'适用领域',
-    'KPDomain':'包含知识点领域', 'Category':'涵盖品类', 'Brand':'拥有品牌',
-    'Material':'包含材料', 'FailureMode':'典型失效模式',
-}
+# 根节点只连 11 个顶层类目（产品/结构/功能/材料/集团品牌/标准/安全/工艺/供应链/使用维护/市场）
+ROOT_LINKS = {'TopCategory':'涵盖大类'}
 MAX_KP_DEG = 6      # 每个知识点最多补几条知识点间边
 MAX_GROUP = 24      # 同标准/同关键词的分组超过此规模就跳过，防止爆炸
 

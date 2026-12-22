@@ -94,7 +94,7 @@ const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion',
   'EqCategory','Material','FailureMode','ProductVariety'];
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
-let treeMode=true, treePath=[], treeDepth={}, treeCapped=0, extraIds=new Set(), layoutAnim=null;
+let treePath=[], treeDepth={}, treeCapped=0, extraIds=new Set(), drilled={}, crumbHint='';
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
@@ -172,11 +172,17 @@ function resetView(){
   const rid=nidRoot();
   tx=0; ty=0; scale=1;
   selectedId=null; document.getElementById('detail').classList.add('hidden');
-  treeMode=true; treePath=[rid]; treeDepth={[rid]:0}; treeCapped=0; extraIds=new Set();
-  visible=new Set([rid]);
-  G.nodes.forEach(n=>{ if(n.t==='TopCategory'){ visible.add(n.id); treeDepth[n.id]=1; } });
+  treePath=rid?[rid]:[]; treeDepth={}; treeCapped=0; extraIds=new Set(); drilled={}; crumbHint='';
+  // 初始即一张“活”的图谱：各类代表节点铺开，力导向持续浮动
+  visible=new Set();
+  G.nodes.forEach(n=>{ if(CORE_TYPES.includes(n.t)) visible.add(n.id); });
+  trimVisible();
   focusId=rid;
-  layoutTree(false); updateCrumb(); setTimeout(fitView,40);
+  seedPositions();
+  if(rid&&byId[rid]){ byId[rid].x=W/2; byId[rid].y=H/2; }
+  alpha=1; kick();
+  updateCrumb();
+  setTimeout(fitView,60);
 }
 function nidRoot(){ return ROOT_ID; }
 
@@ -228,52 +234,6 @@ function hierarchyChildren(id){
   treeCapped=Math.max(0,out.length-DOWN_CAP);
   return out.slice(0,DOWN_CAP);
 }
-function layoutTree(animate){
-  const cx=W/2, cy=H/2, rid=nidRoot(), anchor=-Math.PI/2;
-  const maxD=Math.max(1, treePath.length);
-  const baseR=Math.max(150, Math.min(W,H)/(maxD+1.7));
-  const targets={};
-  treePath.forEach((id,i)=>{
-    const rad=i*baseR;
-    targets[id]={x:i===0?cx:cx+Math.cos(anchor)*rad, y:i===0?cy:cy+Math.sin(anchor)*rad};
-    treeDepth[id]=i;
-  });
-  const children=[...visible].filter(id=>!treePath.includes(id)).sort((a,b)=>{
-    const ap=extraIds.has(a)?1:0, bp=extraIds.has(b)?1:0;
-    return ap-bp || degree(b)-degree(a);
-  });
-  const cnt=children.length, full=treePath.length===1;
-  const span=full?Math.PI*2:Math.min(Math.PI*1.5, 1.8+cnt*0.02);
-  const rad=treePath.length*baseR;
-  children.forEach((id,i)=>{
-    const a=full ? anchor+span*i/Math.max(cnt,1)
-                 : anchor-span/2+(cnt===1?span/2:span*i/(cnt-1));
-    targets[id]={x:cx+Math.cos(a)*rad, y:cy+Math.sin(a)*rad};
-    treeDepth[id]=treePath.length;
-  });
-  if(rid&&byId[rid]) targets[rid]={x:cx,y:cy};
-  if(animate===false){
-    Object.entries(targets).forEach(([id,p])=>{
-      const n=byId[id]; if(!n) return;
-      n.x=p.x; n.y=p.y; n.vx=0; n.vy=0;
-    });
-    alpha=0; kick(); return;
-  }
-  animateLayout(targets);
-}
-function animateLayout(targets){
-  const from={}, to={};
-  Object.entries(targets).forEach(([id,p])=>{
-    const n=byId[id]; if(!n) return;
-    const parent=byId[treePath[treePath.length-1]];
-    const ox=isFinite(n.x)?n.x:(parent&&isFinite(parent.x)?parent.x:W/2);
-    const oy=isFinite(n.y)?n.y:(parent&&isFinite(parent.y)?parent.y:H/2);
-    from[id]={x:ox,y:oy}; to[id]=p;
-    n.x=ox; n.y=oy; n.vx=0; n.vy=0;
-  });
-  layoutAnim={t0:performance.now(), dur:620, from, to};
-  kick();
-}
 function updateCrumb(){
   const el=document.getElementById('crumb'); if(!el) return;
   const parts=treePath.map((id,i)=>{
@@ -282,54 +242,80 @@ function updateCrumb(){
     return `<button class="cb${cur}" data-id="${id}" title="${esc(n.n)}">${esc(n.n)}</button>`;
   }).filter(Boolean);
   el.innerHTML=parts.join('<span class="sep">›</span>')+
-    `<span class="cnext">${extraIds.size?' · 已叠加 '+extraIds.size+' 个邻居':''}${treeCapped>0?' · 另有 '+treeCapped+' 项未显示':''}</span>`;
+    `<span class="cnext">${crumbHint?(' · '+crumbHint):''}</span>`;
   el.querySelectorAll('.cb').forEach(b=>{
     b.onclick=()=>{ const i=treePath.indexOf(b.dataset.id); if(i>=0) drillDown(treePath[i]); };
   });
 }
+// 逐级下钻：把下一级从父节点旁“生长”出来，交给力导向推开；已显示的一概保留
 function drillDown(id, opts){
   opts=opts||{};
   const rid=nidRoot();
   if(!byId[id]) return 0;
+  // 面包屑路径：根 → 当前节点（仅用于显示，不控制可见集）
   if(!treePath.includes(id)){
-    if(treePath.includes(rid)){
-      const idx=treePath.indexOf(rid);
-      treePath=treePath.slice(0,idx+1);
-    }else treePath=[rid];
+    if(treePath.includes(rid)) treePath=treePath.slice(0,treePath.indexOf(rid)+1);
+    else treePath=[rid];
     treePath.push(id);
   }else{
     treePath=treePath.slice(0,treePath.indexOf(id)+1);
   }
+  const n=byId[id];
+  if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
+    const a=Math.random()*Math.PI*2; n.x=W/2+Math.cos(a)*60; n.y=H/2+Math.sin(a)*60;
+  }
+  visible.add(id);
   const children=hierarchyChildren(id);
-  visible=new Set(treePath);
-  treeDepth={};
-  extraIds=new Set();
-  treePath.forEach((pid,i)=>{ treeDepth[pid]=i; });
-  children.forEach(c=>{ visible.add(c.id); treeDepth[c.id]=treePath.length; });
+  const added=[];
+  children.forEach((c,i)=>{
+    if(visible.has(c.id)) return;
+    const m=byId[c.id];
+    // 从父节点附近飞入，力导向随后把它们推开
+    const a=anchorFor(n.id,i,children.length);
+    m.x=n.x+Math.cos(a)*70; m.y=n.y+Math.sin(a)*70; m.vx=0; m.vy=0;
+    visible.add(c.id); added.push(c.id); treeDepth[c.id]=treePath.length;
+  });
+  drilled[id]=added;
+  extraIds=new Set(added);
+  crumbHint=added.length?`已长出下一级 ${added.length} 项${treeCapped>0?'（另有 '+treeCapped+' 项）':''}`:'已是末级';
   focusId=id;
-  layoutTree();
-  select(id);
-  updateCrumb();
+  alpha=Math.max(alpha,.85); kick();
+  select(id); updateCrumb();
   if(opts.focus) centerOn(id);
-  setTimeout(fitView,650);
-  return children.length;
+  return added.length;
 }
+// 同一父节点的多个孩子沿圆周均匀散开，避免全挤在一个方向
+function anchorFor(parentId,i,total){
+  const base=byId[parentId];
+  const seed=base&&isFinite(base.x)?Math.atan2(base.y-H/2,base.x-W/2):-Math.PI/2;
+  const spread=Math.min(Math.PI*2, 0.7+total*0.12);
+  return seed + (total<=1?0:(i/(total-1)-0.5)*spread);
+}
+// 双击 / ⊕：叠加该节点的全部邻居（不限语义方向），自由探索
 function expandNeighbors(){
   const id=selectedId||treePath[treePath.length-1]||nidRoot();
   if(!byId[id]) return;
-  visible.add(id); extraIds=new Set();
+  const n=byId[id];
+  if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
+    n.x=W/2; n.y=H/2;
+  }
+  visible.add(id);
   const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
   let added=0;
   for(const e of inc){
     const other=e.s===id?e.t:e.s;
-    if(treePath.includes(other)||visible.has(other)||!byId[other]) continue;
-    visible.add(other); extraIds.add(other); added++;
+    if(visible.has(other)||!byId[other]) continue;
+    const m=byId[other];
+    const a=Math.random()*Math.PI*2, r=60+Math.random()*70;
+    m.x=n.x+Math.cos(a)*r; m.y=n.y+Math.sin(a)*r; m.vx=0; m.vy=0;
+    visible.add(other); added++;
     if(added>=PREFETCH) break;
   }
   treeCapped=Math.max(0, inc.length-added);
-  layoutTree(); updateCrumb();
+  crumbHint=`已叠加 ${added} 个邻居${treeCapped>0?'（另有 '+treeCapped+' 项）':''}`;
+  alpha=Math.max(alpha,.85); kick();
+  updateCrumb();
   if(selectedId) select(selectedId);
-  setTimeout(fitView,650);
 }
 
 function seedPositions(){
@@ -344,12 +330,10 @@ function seedPositions(){
   });
 }
 
-// 展开节点邻居
+// 搜索跳转：定位节点并叠加它的邻居（不替换现有图）
 function expandNode(id, opts){
   opts=opts||{};
-  if(treeMode) return drillDown(id, opts);
-  const n=byId[id]; if(!n) return;
-  // 搜索跳转可能命中尚未定位的节点：先补坐标，避免邻居坐标变 NaN
+  const n=byId[id]; if(!n) return 0;
   if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
     const a=Math.random()*Math.PI*2, r=60+Math.random()*140;
     n.x=W/2+Math.cos(a)*r; n.y=H/2+Math.sin(a)*r;
@@ -360,28 +344,33 @@ function expandNode(id, opts){
   for(const e of inc){
     const other = e.s===id?e.t:e.s;
     if(!visible.has(other) && added<PREFETCH){
-      visible.add(other);
-      const a=Math.random()*Math.PI*2;
-      byId[other].x = n.x + Math.cos(a)*60;
-      byId[other].y = n.y + Math.sin(a)*60;
-      byId[other].vx=0; byId[other].vy=0;
-      added++;
+      const m=byId[other];
+      const a=Math.random()*Math.PI*2, r=55+Math.random()*70;
+      m.x=n.x+Math.cos(a)*r; m.y=n.y+Math.sin(a)*r; m.vx=0; m.vy=0;
+      visible.add(other); added++;
     }
   }
-  if(added){ alpha=Math.max(alpha,.6); kick(); }
+  if(added){ alpha=Math.max(alpha,.75); kick(); }
   if(opts.focus){ focusId=id; centerOn(id); }
   updateStat();
   return added;
 }
+// 右键收起：优先收起该节点下钻长出的子树，其次收起它的邻居
 function collapseNode(id){
-  if(treeMode){
-    if(extraIds.size){
-      extraIds.forEach(x=>visible.delete(x)); extraIds=new Set();
-      layoutTree(); updateCrumb();
-      return;
-    }
+  if(!byId[id]) return;
+  const kids=drilled[id];
+  if(kids && kids.length){
+    // 递归收起整棵下钻子树（只删由下钻加入、且没有被别处复用的节点）
+    const kill=new Set();
+    const collect=x=>{ (drilled[x]||[]).forEach(k=>{ if(byId[k]&&!isPinned(k)){ kill.add(k); collect(k); } }); };
+    kids.forEach(k=>{ if(byId[k]&&!isPinned(k)){ kill.add(k); collect(k); } });
+    kill.forEach(k=>visible.delete(k));
+    delete drilled[id]; kids.forEach(k=>delete drilled[k]);
+    extraIds=new Set(); crumbHint='已收起该分支';
     const i=treePath.indexOf(id);
-    if(i>0) drillDown(treePath[i-1]);
+    if(i>0) treePath=treePath.slice(0,i+1);
+    alpha=Math.max(alpha,.7); kick(); updateCrumb();
+    if(selectedId) select(selectedId);
     return;
   }
   const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
@@ -389,10 +378,12 @@ function collapseNode(id){
   for(const e of inc){
     const other=e.s===id?e.t:e.s;
     if(other!==id && visible.has(other) && !isPinned(other)){
-      visible.delete(other); removed++;
+      let protected_=false;
+      for(const k in drilled){ if(drilled[k].includes(other)){ protected_=true; break; } }
+      if(!protected_){ visible.delete(other); removed++; }
     }
   }
-  alpha=Math.max(alpha,.5); kick(); updateStat();
+  if(removed){ alpha=Math.max(alpha,.6); kick(); updateCrumb(); }
 }
 function isPinned(id){
   // 核心类型始终保留
@@ -405,17 +396,6 @@ function updateStat(){
 
 // ---------- 力导向模拟 ----------
 function tick(){
-  if(layoutAnim){
-    const p=Math.min(1,(performance.now()-layoutAnim.t0)/layoutAnim.dur);
-    const e=1-Math.pow(1-p,3);
-    Object.entries(layoutAnim.to).forEach(([id,t])=>{
-      const n=byId[id], f=layoutAnim.from[id]; if(!n||!f) return;
-      n.x=f.x+(t.x-f.x)*e; n.y=f.y+(t.y-f.y)*e; n.vx=0; n.vy=0;
-    });
-    if(p>=1) layoutAnim=null;
-    return;
-  }
-  if(treeMode){ alpha=0; return; }
   const ids=[...visible].filter(id=>byId[id]&&isFinite(byId[id].x)&&isFinite(byId[id].y));
   const k = Math.sqrt((W*H)/Math.max(ids.length,1))*0.82;
   const REP = k*k*1.15;
@@ -449,18 +429,22 @@ function tick(){
   if(rootId&&byId[rootId]&&visible.has(rootId)){
     const r=byId[rootId]; r.vx+=(cx-r.x)*0.12; r.vy+=(cy-r.y)*0.12;
   }
-  // 积分
-  ids.forEach(id=>{
+  // 持续微弱扰动：让图谱“活着”，始终缓缓呼吸、不彻底静止
+  const t=performance.now()*0.00045;
+  ids.forEach((id,i)=>{
     const n=byId[id];
     if(dragNode===id){n.vx=0;n.vy=0;return;}
+    const ph=i*2.399963; // 黄金角，避免同相
+    n.vx+=Math.sin(t+ph)*0.035;
+    n.vy+=Math.cos(t*0.87+ph)*0.035;
     n.vx*=0.82; n.vy*=0.82;
     n.x+=n.vx*alpha; n.y+=n.vy*alpha;
   });
   alpha*=0.985;
-  if(alpha<0.02) alpha=0.02;
+  if(alpha<0.14) alpha=0.14; // 保底活动量，持续漂浮
 }
 function kick(){ if(!raf) raf=requestAnimationFrame(loop); }
-function loop(){ tick(); draw(); if(alpha>0.021 || dragNode || panning || layoutAnim) raf=requestAnimationFrame(loop); else raf=null; }
+function loop(){ tick(); draw(); raf=requestAnimationFrame(loop); }
 
 // ---------- 绘制 ----------
 // 节点世界半径：按屏幕最小尺寸兜底，缩小时根节点与图片节点仍清晰可点
@@ -785,7 +769,7 @@ function bindUI(){
   c.addEventListener('click',e=>{
     const r=c.getBoundingClientRect(), sx=e.clientX-r.left, sy=e.clientY-r.top;
     const id=hitTest(sx,sy);
-    if(id){ if(treeMode) drillDown(id); else select(id); }
+    if(id){ drillDown(id); }
   });
   c.addEventListener('dblclick',e=>{
     const r=c.getBoundingClientRect(), sx=e.clientX-r.left, sy=e.clientY-r.top;
@@ -878,13 +862,10 @@ function pathToRoot(id){
   return path;
 }
 function jumpTo(id){
-  if(treeMode){
-    treePath=pathToRoot(id);
-    drillDown(id); centerOn(id);
-    return;
-  }
+  treePath=pathToRoot(id);
   expandNode(id,{focus:true});
-  select(id); focusId=id; centerOn(id); kick();
+  crumbHint='已定位到搜索结果';
+  select(id); focusId=id; centerOn(id); kick(); updateCrumb();
 }
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 

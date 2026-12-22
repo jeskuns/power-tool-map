@@ -94,6 +94,7 @@ const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion',
   'EqCategory','Material','FailureMode','ProductVariety'];
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
+let treeMode=true, treePath=[], treeDepth={}, treeCapped=0;
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
@@ -115,7 +116,7 @@ async function init(){
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
   fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261222g');
+    const resp = await fetch('data/graph.json?v=20261222h');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -144,6 +145,7 @@ async function init(){
   document.getElementById('meta-info').textContent =
     `${Object.keys(G.meta.types).length} 类实体 · ${Object.keys(G.meta.rels).length} 种关系 · 全图零孤立`;
   resetView();
+  document.getElementById('btn-mode').classList.add('active');
   document.getElementById('loading').classList.add('hide');
 }
 
@@ -168,16 +170,25 @@ function indexGraph(){
 
 // ---------- 视图管理 ----------
 function resetView(){
+  const rid=nidRoot();
+  tx=0; ty=0; scale=1;
+  selectedId=null; document.getElementById('detail').classList.add('hidden');
+  if(treeMode && rid){
+    treePath=[rid]; treeDepth={[rid]:0}; treeCapped=0;
+    visible=new Set([rid]);
+    G.nodes.forEach(n=>{ if(n.t==='TopCategory'){ visible.add(n.id); treeDepth[n.id]=1; } });
+    focusId=rid;
+    layoutTree(); updateCrumb(); setTimeout(fitView,30);
+    return;
+  }
   visible = new Set();
   G.nodes.forEach(n=>{ if(CORE_TYPES.includes(n.t)) visible.add(n.id); });
-  // 根 + 零部件系统 + 品类 + 品牌 优先，数量过多时按类型裁剪
   trimVisible();
-  focusId = nidRoot();
-  tx=0; ty=0; scale=1;
+  focusId = rid;
   seedPositions();
   if(focusId&&byId[focusId]){ byId[focusId].x=W/2; byId[focusId].y=H/2; }
   alpha = 1; kick();
-  selectedId=null; document.getElementById('detail').classList.add('hidden');
+  updateCrumb();
 }
 function nidRoot(){ return ROOT_ID; }
 
@@ -201,6 +212,108 @@ function trimVisible(){
 }
 function degree(id){ return (adj[id]?adj[id].in.length+adj[id].out.length:0); }
 
+// ---------- 层级下钻（点击一级弹出下一级分支） ----------
+// 只把语义上「向下」的关系当作下一级；归属大类/反向归类等向上边不参与
+const DOWN_RELS = {
+  '涵盖大类':0,'细分':0,'归类':1,'涵盖试验':1,'涵盖知识点':2,'涵盖用例':2,
+  '包含部件':1,'包含知识点':2,'包含设备':2,'生产型号':1,'拥有品牌':1,'属于品类':1,
+  '实现功能':2,'使用动力源':2,'依据原理':2,'通过运动':2,'细化':2,'典型功能':2,
+  '适用功能':2,'用于部件':2,'测试对象':2,'依据标准':3,'经历测试':3,'测试不合格':3,
+  '涉及机型':3,'涉及型号':3,'涉及部件':3,'关联测试项目':3,'包含材料':2
+};
+const DOWN_CAP = 64;
+function hierarchyChildren(id){
+  const out=[], seen=new Set();
+  const pathSet=new Set(treePath);
+  const push=(other,rel,dir,prio)=>{
+    if(!other||other===id||seen.has(other)||pathSet.has(other)||!byId[other]) return;
+    seen.add(other); out.push({id:other,rel,dir,prio});
+  };
+  (adj[id]?.out||[]).forEach(e=>{
+    if(e.r in DOWN_RELS) push(e.t, e.r, '→', DOWN_RELS[e.r]);
+  });
+  // 依据标准是「知识点/用例 → 标准」，从标准下钻时取反向
+  (adj[id]?.in||[]).forEach(e=>{
+    if(e.r==='依据标准') push(e.s, e.r, '←', 4);
+  });
+  out.sort((a,b)=>a.prio-b.prio || degree(b.id)-degree(a.id));
+  treeCapped=Math.max(0,out.length-DOWN_CAP);
+  return out.slice(0,DOWN_CAP);
+}
+function layoutTree(){
+  const cx=W/2, cy=H/2, rid=nidRoot(), anchor=-Math.PI/2;
+  const maxD=Math.max(1, treePath.length);
+  const baseR=Math.max(150, Math.min(W,H)/(maxD+1.7));
+  // 已下钻路径沿一条射线由根向外排列，避免与下级射线交叠
+  treePath.forEach((id,i)=>{
+    const n=byId[id]; if(!n) return;
+    const rad=i*baseR;
+    n.x=i===0?cx:cx+Math.cos(anchor)*rad;
+    n.y=i===0?cy:cy+Math.sin(anchor)*rad;
+    n.vx=0; n.vy=0; treeDepth[id]=i;
+  });
+  // 当前节点的下级在其外侧扇形展开
+  const children=[...visible].filter(id=>!treePath.includes(id)).sort((a,b)=>degree(b)-degree(a));
+  const cnt=children.length, full=treePath.length===1;
+  const span=full?Math.PI*2:Math.min(Math.PI*1.38, 1.8+cnt*0.02);
+  const rad=treePath.length*baseR;
+  children.forEach((id,i)=>{
+    const node=byId[id]; if(!node) return;
+    const a=full ? anchor+span*i/Math.max(cnt,1)
+                 : anchor-span/2+(cnt===1?span/2:span*i/(cnt-1));
+    node.x=cx+Math.cos(a)*rad; node.y=cy+Math.sin(a)*rad;
+    node.vx=0; node.vy=0; treeDepth[id]=treePath.length;
+  });
+  if(rid&&byId[rid]){ byId[rid].x=cx; byId[rid].y=cy; }
+  alpha=1; kick();
+}
+function updateCrumb(){
+  const el=document.getElementById('crumb'); if(!el) return;
+  if(!treeMode){ el.innerHTML='<span class="cnext">自由探索模式：双击展开、右键收起</span>'; return; }
+  const parts=treePath.map((id,i)=>{
+    const n=byId[id]; if(!n) return '';
+    const cur=i===treePath.length-1?' cur':'';
+    return `<button class="cb${cur}" data-id="${id}" title="${esc(n.n)}">${esc(n.n)}</button>`;
+  }).filter(Boolean);
+  el.innerHTML=parts.join('<span class="sep">›</span>')+
+    `<span class="cnext">${treeCapped>0?' · 下级还有 '+treeCapped+' 项未显示':''}</span>`;
+  el.querySelectorAll('.cb').forEach(b=>{
+    b.onclick=()=>{ const i=treePath.indexOf(b.dataset.id); if(i>=0) drillDown(treePath[i]); };
+  });
+}
+function drillDown(id, opts){
+  opts=opts||{};
+  const rid=nidRoot();
+  if(!byId[id]) return 0;
+  if(!treePath.includes(id)){
+    if(treePath.includes(rid)){
+      const idx=treePath.indexOf(rid);
+      treePath=treePath.slice(0,idx+1);
+    }else treePath=[rid];
+    treePath.push(id);
+  }else{
+    treePath=treePath.slice(0,treePath.indexOf(id)+1);
+  }
+  const children=hierarchyChildren(id);
+  visible=new Set(treePath);
+  treeDepth={};
+  treePath.forEach((pid,i)=>{ treeDepth[pid]=i; });
+  children.forEach(c=>{ visible.add(c.id); treeDepth[c.id]=treePath.length; });
+  focusId=id;
+  layoutTree();
+  select(id);
+  updateCrumb();
+  if(opts.focus) centerOn(id);
+  setTimeout(fitView,30);
+  return children.length;
+}
+function setTreeMode(on){
+  treeMode=!!on;
+  const btn=document.getElementById('btn-mode');
+  if(btn){ btn.textContent=treeMode?'❖ 层级下钻':'✦ 自由探索'; btn.classList.toggle('active',treeMode); }
+  resetView();
+}
+
 function seedPositions(){
   const cx=W/2, cy=H/2;
   visible.forEach(id=>{
@@ -216,6 +329,7 @@ function seedPositions(){
 // 展开节点邻居
 function expandNode(id, opts){
   opts=opts||{};
+  if(treeMode) return drillDown(id, opts);
   const n=byId[id]; if(!n) return;
   // 搜索跳转可能命中尚未定位的节点：先补坐标，避免邻居坐标变 NaN
   if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
@@ -242,6 +356,11 @@ function expandNode(id, opts){
   return added;
 }
 function collapseNode(id){
+  if(treeMode){
+    const i=treePath.indexOf(id);
+    if(i>0) drillDown(treePath[i-1]);
+    return;
+  }
   const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
   let removed=0;
   for(const e of inc){
@@ -257,6 +376,7 @@ function isPinned(id){
   return CORE_TYPES.includes(byId[id]?.t);
 }
 function expandAll(){
+  if(treeMode){ setTreeMode(false); }
   let added=0;
   [...visible].forEach(id=>{ const a=expandNode(id); if(a)added+=a; });
   if(!added) alert('当前可见节点的所有邻居都已展开');
@@ -267,6 +387,7 @@ function updateStat(){
 
 // ---------- 力导向模拟 ----------
 function tick(){
+  if(treeMode){ alpha=0; return; }
   const ids=[...visible].filter(id=>byId[id]&&isFinite(byId[id].x)&&isFinite(byId[id].y));
   const k = Math.sqrt((W*H)/Math.max(ids.length,1))*0.82;
   const REP = k*k*1.15;
@@ -586,7 +707,7 @@ function fitView(){
   ids.forEach(id=>{const n=byId[id];minx=Math.min(minx,n.x);maxx=Math.max(maxx,n.x);
     miny=Math.min(miny,n.y);maxy=Math.max(maxy,n.y);});
   const w=maxx-minx||1,h=maxy-miny||1;
-  scale=Math.min((W-120)/w,(H-120)/h,2.2); scale=Math.max(scale,.15);
+  scale=Math.min((W-200)/w,(H-160)/h,2.2); scale=Math.max(scale,.15);
   tx=W/2-(minx+maxx)/2*scale; ty=H/2-(miny+maxy)/2*scale; kick();
 }
 function zoomAt(factor,sx,sy){
@@ -636,7 +757,7 @@ function bindUI(){
   c.addEventListener('click',e=>{
     const r=c.getBoundingClientRect(), sx=e.clientX-r.left, sy=e.clientY-r.top;
     const id=hitTest(sx,sy);
-    if(id) select(id);
+    if(id){ if(treeMode) drillDown(id); else select(id); }
   });
   c.addEventListener('dblclick',e=>{
     const r=c.getBoundingClientRect(), sx=e.clientX-r.left, sy=e.clientY-r.top;
@@ -666,6 +787,7 @@ function bindUI(){
   document.querySelectorAll('.theme-switch button').forEach(b=>{
     b.onclick=()=>applyTheme(b.dataset.theme);
   });
+  document.getElementById('btn-mode').onclick=()=>setTreeMode(!treeMode);
   document.getElementById('btn-reset').onclick=resetView;
   document.getElementById('btn-expand-all').onclick=expandAll;
   document.getElementById('btn-fit').onclick=fitView;
@@ -693,7 +815,12 @@ function bindSearch(){
     const q=inp.value.trim().toLowerCase();
     if(!q){drop.classList.remove('show');drop.innerHTML='';return;}
     timer=setTimeout(()=>{
-      const hits=G.nodes.filter(n=>n.n && n.n.toLowerCase().includes(q)).slice(0,40);
+      const hits=G.nodes.filter(n=>n.n && n.n.toLowerCase().includes(q))
+        .sort((a,b)=>{
+          const la=a.n.toLowerCase(), lb=b.n.toLowerCase();
+          const score=s=>s===q?0:(s.startsWith(q)?1:(s.length<=16?2:3));
+          return score(la)-score(lb) || la.length-lb.length;
+        }).slice(0,40);
       if(!hits.length){drop.innerHTML='<div class="sd-empty">没有匹配节点</div>';}
       else{
         drop.innerHTML=hits.map(n=>
@@ -708,8 +835,28 @@ function bindSearch(){
   });
   inp.addEventListener('blur',()=>setTimeout(()=>drop.classList.remove('show'),200));
 }
+function pathToRoot(id){
+  const rid=nidRoot(), path=[id], seen=new Set([id]);
+  let cur=id;
+  for(let step=0; step<12 && cur!==rid; step++){
+    const cands=[];
+    (adj[cur]?.in||[]).forEach(e=>{ if(e.r in DOWN_RELS && !seen.has(e.s)) cands.push({id:e.s,prio:DOWN_RELS[e.r]}); });
+    (adj[cur]?.out||[]).forEach(e=>{ if(e.r==='依据标准' && !seen.has(e.t)) cands.push({id:e.t,prio:4}); });
+    if(!cands.length) break;
+    // 先按语义层级优先级（涵盖试验/归类 优于 经历测试），再取度数最小的更具体分支
+    cands.sort((a,b)=>a.prio-b.prio || degree(a.id)-degree(b.id));
+    const parent=cands[0].id;
+    path.unshift(parent); seen.add(parent); cur=parent;
+  }
+  if(path[0]!==rid) path.unshift(rid);
+  return path;
+}
 function jumpTo(id){
-  // 把该节点及直接邻居加进来并居中，便于理解
+  if(treeMode){
+    treePath=pathToRoot(id);
+    drillDown(id); centerOn(id);
+    return;
+  }
   expandNode(id,{focus:true});
   select(id); focusId=id; centerOn(id); kick();
 }
@@ -755,6 +902,13 @@ function select(id){
   document.querySelectorAll('#detail-rels .rel-item').forEach(el=>{
     el.onclick=()=>jumpTo(el.dataset.id);
   });
+  const drill=document.getElementById('detail-drill');
+  if(drill){
+    const next=treeMode?hierarchyChildren(id):[];
+    drill.textContent=treeMode?(next.length?`↳ 展开下一级（${next.length} 项）`:'● 已是末级，无更细分支'):'↳ 切到层级下钻';
+    drill.disabled=treeMode&&!next.length;
+    drill.onclick=()=>{ if(treeMode){ if(next.length) drillDown(id); } else setTreeMode(true); };
+  }
 }
 function propLabel(k){
   const m={b:'品牌',be:'品牌英文',t:'类型',c:'品类',c1:'大类',p:'动力',m:'型号',id:'编号',n:'名称',

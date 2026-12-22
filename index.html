@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>电动工具知识图谱</title>
-<link rel="stylesheet" href="assets/style.css?v=20261222g">
+<link rel="stylesheet" href="assets/style.css?v=20261222h">
 </head>
 <body>
 <div id="app">
@@ -48,6 +48,7 @@
         <button type="button" data-theme="light" title="亮色主题">亮色</button>
         <button type="button" data-theme="color" title="彩色主题">彩色</button>
       </div>
+      <button id="btn-mode" title="切换层级下钻 / 自由探索">❖ 层级下钻</button>
       <button id="btn-reset" title="回到初始视图">⟲ 重置</button>
       <button id="btn-expand-all" title="展开所有可见节点的邻居">⊕ 展开邻居</button>
       <button id="btn-fit" title="适应画布">⤢ 适应</button>
@@ -87,9 +88,8 @@
       <div class="panel">
         <div class="panel-h">操作指南</div>
         <ul class="tips">
-          <li><b>单击节点</b>：右侧查看属性与全部关系</li>
-          <li><b>双击节点</b>：展开它的直接邻居并居中</li>
-          <li><b>右键节点</b>：收起它的可移除邻居</li>
+          <li><b>层级下钻（默认）</b>：单击节点弹出它的下一级分支，直到末级；点上方路径可逐级返回</li>
+          <li><b>自由探索</b>：点顶栏「❖ 层级下钻」切换，双击展开全部邻居、右键收起</li>
           <li><b>拖拽节点</b>：手动调整位置；<b>拖拽空白</b>：平移画布</li>
           <li><b>滚轮 / ＋－</b>：以指针或画布中心缩放视图</li>
           <li><b>顶部搜索</b>：输入型号、品牌、标准号、知识点后点选跳转</li>
@@ -101,6 +101,7 @@
     <!-- 画布 -->
     <div id="canvas-wrap">
       <canvas id="graph"></canvas>
+      <div id="crumb" class="crumb"></div>
       <div id="zoom-badge" class="zoom-badge">100%</div>
       <div id="loading" class="loading">正在加载图谱数据…</div>
       <div id="toolbar" class="canvas-toolbar">
@@ -118,6 +119,7 @@
         <button id="detail-close">×</button>
       </div>
       <h2 id="detail-name"></h2>
+      <button id="detail-drill" class="focus-btn">↳ 展开下一级</button>
       <div id="detail-img" class="detail-img"></div>
       <p id="detail-desc" class="detail-desc"></p>
       <div id="detail-props" class="detail-props"></div>
@@ -127,6 +129,6 @@
     </aside>
   </div>
 </div>
-<script src="assets/app.js?v=20261222g"></script>
+<script src="assets/app.js?v=20261222h"></script>
 </body>
 </html>

@@ -361,8 +361,11 @@ for id, n in nodes.items():
             key = mm.replace(' ', '')
             std_by_num[key] = id
             std_by_num[norm_std_key(mm)] = id
-            std_by_num.setdefault(re.sub(r'-\d{4}$', '', key), id)
-            std_by_num.setdefault(re.sub(r'-\d{4}$', '', norm_std_key(mm)), id)
+            for base in (re.sub(r'-\d{4}$', '', key),
+                         re.sub(r'-\d{4}$', '', norm_std_key(mm))):
+                std_by_num.setdefault(base, id)
+                # GB/T 与 GB 互通：让 GB/T 3883.1-2014 的引用也能命中 GB 3883.1
+                std_by_num.setdefault(re.sub(r'^GBT', 'GB', base), id)
 
 # ---------------------------------------------------------------- 6. 测试项目（来自测试记录+测试用例）
 recs = loadjs('电动工具测试记录知识库/查询数据/records.js', 'records')
@@ -820,6 +823,78 @@ for i, n in list(nodes.items()):
         if re.search(pat, n['n'], re.I) or re.search(pat, n['p'].get('doc_name',''), re.I):
             add_edge(sub_ids[std_sub[k]], '归类', i)
             break
+
+# ---------------------------------------------------------------- 9.8 标准系列与试验层级（支撑逐级下钻）
+# 链路：标准 → 国家标准 → GB 3883 系列 → GB 3883.1 → 温升 → 知识点/用例/失效案例
+SERIES_RULES = [
+ ('GB 3883 系列',  r'^(?:GB/T|GB)\s*3883(?:[\.\-\s]|$)', ('标准','国家标准')),
+ ('GB 4343 系列',  r'^(?:GB/T|GB)\s*4343(?:[\.\-\s]|$)', ('标准','国家标准')),
+ ('GB 4706 系列',  r'^(?:GB/T|GB)\s*4706(?:[\.\-\s]|$)', ('标准','国家标准')),
+ ('IEC 62841 系列',r'^(?:IEC|EN)\s*62841(?:[\.\-\s]|$)', ('标准','国际标准')),
+ ('IEC 60745 系列',r'^(?:IEC|EN)\s*60745(?:[\.\-\s]|$)', ('标准','国际标准')),
+ ('IEC 61000 系列',r'^(?:IEC|EN)\s*61000(?:[\.\-\s]|$)', ('标准','国际标准')),
+ ('CISPR 系列',    r'^CISPR\s*\d',                       ('标准','国际标准')),
+ ('UL 工具系列',   r'^UL\s*(?:60745|62841|82)(?:[\.\-\s]|$)', ('标准','国际标准')),
+]
+std_ids_all = [i for i, n in nodes.items() if n['t'] == 'Standard']
+for sname, pat, parent in SERIES_RULES:
+    matched = [i for i in std_ids_all if re.search(pat, nodes[i]['n'], re.I)]
+    if len(matched) < 2: continue
+    sid = add_node(nid('subcat', parent[0]+'/'+parent[1]+'/'+sname), 'SubCategory',
+                   sname, '标准系列', f'{sname}：{len(matched)} 项标准')
+    add_edge(sub_ids[parent], '细分', sid)
+    for i in matched:
+        add_edge(sid, '归类', i)
+
+# 依据知识点的 basis（标准号）与标题/内容（试验项目关键词）建立 标准 → 涵盖试验 → 试验项目
+testitem_by_name = {n['n']: i for i, n in nodes.items() if n['t'] == 'TestItem'}
+TEST_KW = {
+ '温升': ['温升','发热试验','绕组温度'],
+ '泄漏电流': ['泄漏电流'],
+ '耐压': ['耐压','介电强度','电气强度'],
+ '接地': ['接地电阻','保护接地','接地端子'],
+ '绝缘电阻': ['绝缘电阻'],
+ '电缆弯曲': ['电缆弯曲','软线固定','电源线弯曲'],
+ '空载试验': ['空载试验','空载转速','空载电流'],
+ '特性曲线': ['特性曲线','堵转','负载特性'],
+ 'EMC': ['传导骚扰','辐射骚扰','静电放电','骚扰功率','EMC'],
+}
+basis_pat = re.compile(r'(?:GB/T|GB|IEC|EN|ISO|CISPR|UL|JB/T|JB)\s*[\d\.]+(?:-\d+)?')
+for i, n in nodes.items():
+    if n['t'] != 'KnowledgePoint': continue
+    txt = (n['n'] or '') + ' ' + (n['d'] or '')
+    sids = set()
+    for mm in basis_pat.findall(n['p'].get('basis', '')):
+        key = mm.replace(' ', '').replace('/', '')
+        base = re.sub(r'-\d{4}$', '', key)
+        for k in (key, norm_std_key(mm), base,
+                  re.sub(r'^GBT', 'GB', base),
+                  re.sub(r'-\d{4}$', '', norm_std_key(mm))):
+            if k in std_by_num: sids.add(std_by_num[k])
+    if not sids: continue
+    for item, kws in TEST_KW.items():
+        if item in testitem_by_name and any(k in txt for k in kws):
+            for sid in sids:
+                add_edge(sid, '涵盖试验', testitem_by_name[item])
+
+# 试验项目 → 涵盖知识点（标题/内容含试验关键词，标题命中优先，每项目最多 30 条）
+kp_by_item = defaultdict(list)
+for i, n in nodes.items():
+    if n['t'] != 'KnowledgePoint': continue
+    for item, kws in TEST_KW.items():
+        if item in testitem_by_name:
+            if any(k in (n['n'] or '') for k in kws): kp_by_item[item].append((0, i))
+            elif any(k in (n['d'] or '') for k in kws): kp_by_item[item].append((1, i))
+for item, pairs in kp_by_item.items():
+    pairs.sort(key=lambda x: x[0])
+    for _, kid in pairs[:30]:
+        add_edge(testitem_by_name[item], '涵盖知识点', kid)
+# 试验项目 → 涵盖用例（用例名称命中）
+for i, n in nodes.items():
+    if n['t'] != 'TestCase': continue
+    for item in TEST_KW:
+        if item in testitem_by_name and item in (n['n'] or ''):
+            add_edge(testitem_by_name[item], '涵盖用例', i)
 
 # ---------------------------------------------------------------- 10. 悬空边清理 + 输出
 valid = set(nodes.keys())

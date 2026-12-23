@@ -1005,6 +1005,161 @@ if _dc and _dy: add_edge(_dc, '共用供应商', _dy)
 _mk = _find_node('Company','牧田'); _bs = _find_node('Company','Robert Bosch 博世集团')
 if _mk and _bs: add_edge(_mk, '共用供应商', _bs)
 
+# ---------------------------------------------------------------- 9.10 集团总部 / 制造基地（对照表为第一真源）
+import openpyxl as _oxl
+_COMPARE_XLSX = os.path.join(ROOT, '电动工具竞品型号库', '电动工具品牌图谱与型号库对照.xlsx')
+_SRC_TABLE = '电动工具品牌图谱与型号库对照.xlsx · 1-集团总表（2026-12-07 核对）'
+_wb = _oxl.load_workbook(_COMPARE_XLSX, read_only=True, data_only=True)
+_ws = _wb['1-集团总表']
+_rows = list(_ws.values)
+_wb.close()
+_hdr = {str(v).strip(): i for i, v in enumerate(_rows[0])}
+GROUP_HQ = {}
+for _r in _rows[1:]:
+    _nm = _r[_hdr['集团/家族']]
+    if not _nm: continue
+    GROUP_HQ[str(_nm).strip()] = dict(
+        hq=str(_r[_hdr['总部']] or '').strip(),
+        revenue=str(_r[_hdr['营业收入（2025）']] or '').strip(),
+        share=str(_r[_hdr['营业份额']] or '').strip(),
+        scale=str(_r[_hdr['规模']] or '').strip(),
+        products=str(_r[_hdr['主要产品']] or '').strip(),
+    )
+def _norm_hq(s):
+    return re.sub(r'[（(][^）)]*[）)]', '', str(s or '')).strip() or '未公开'
+# 图中 44 个 Company → 对照表集团名（别名归一；两个「独立品牌」占位节点不挂基地）
+COMPANY_GROUP = {
+ '巨星科技 GreatStar':'巨星科技 GreatStar', 'Robert Bosch 博世集团':'Robert Bosch 博世集团',
+ '格力博':'格力博 Greenworks', '牧田':'Makita 牧田', '东成集团':'东成电动工具',
+ '安海':'安海 EINHELL', 'SBD':'Stanley Black & Decker 史丹利百得',
+ '泉峰':'Chervon 泉峰控股', 'Stanley Black & Decker':'Stanley Black & Decker 史丹利百得',
+ 'Stanley Black & Decker 史丹利百得':'Stanley Black & Decker 史丹利百得',
+ 'TTI':'TTI 创科实业 Techtronic Industries', 'TTI 创科实业 Techtronic Industries':'TTI 创科实业 Techtronic Industries',
+ '博世':'Robert Bosch 博世集团', 'Robert Bosch':'Robert Bosch 博世集团',
+ '得力集团':'得力工具 Deli Tools', '麦太保':'KKR / HiKOKI 高壹工机',
+ '费斯托':'TTS / Festool 费斯托集团', 'KEYSTONE ELECTRICAL (ZHEJIANG) Co., LTD.':'KEYSTONE',
+ '泛音':'泛音 FEIN', '浙江博大':'博大 BODA', '高壹工机':'KKR / HiKOKI 高壹工机',
+ 'KKR / HiKOKI 高壹工机':'KKR / HiKOKI 高壹工机',
+ '宝时得':'Positec 宝时得', 'Positec 宝时得':'Positec 宝时得',
+ '喜利得':'Hilti 喜利得集团', '浙江中坚':'中坚 TOPSUN', '江苏大艺':'大艺 DAYI',
+ '浙江亚特':'亚特电器 YAT', '宁波大叶':'大叶园林设备',
+ '锐奇':'锐奇股份 KEN', '锐奇股份 KEN':'锐奇股份 KEN', 'INGCO':'INGCO 集团',
+ 'Husqvarna':'Husqvarna 富世华集团', 'ITW 伊利诺伊工具':'ITW 伊利诺伊工具',
+ 'ITW / Paslode':'ITW 伊利诺伊工具', '华丽电器制造有限公司':'华丽电器 HUALI',
+ 'Apex Tool Group':'Apex Tool Group', 'Vontier / Fortive':'Vontier 文特瑞',
+ 'Snap-on 实耐宝':'Snap-on 实耐宝', 'Atlas Copco':'Atlas Copco 阿特拉斯·科普柯',
+ 'Emerson':'Emerson 艾默生电气', 'Emerson 艾默生电气':'Emerson 艾默生电气',
+}
+hq_bases = {}
+def _hq_base(place, source=_SRC_TABLE):
+    place = _norm_hq(place)
+    if place not in hq_bases:
+        bid = add_node(nid('base', place), 'IndustrialBase', place, '总部/基地',
+                       f'{place}：集团总部与制造基地',
+                       props=dict(kind='总部所在地', location=place, source=source))
+        hq_bases[place] = bid
+        add_edge(sub_ids[('供应链','产业基地')], '归类', bid)
+        add_edge(bid, '归属大类', top_ids['供应链'])
+    return hq_bases[place]
+def _enrich_base(bid, desc, src):
+    n = nodes[bid]
+    if n['d'].endswith('集团总部与制造基地'): n['d'] = desc
+    elif desc not in n['d']: n['d'] += '；' + desc
+    n['p']['kind'] = '总部/制造基地'
+    if src not in n['p']['source']: n['p']['source'] += '；' + src
+for cname, gname in COMPANY_GROUP.items():
+    cid = _find_node('Company', cname)
+    if not cid or gname not in GROUP_HQ: continue
+    info = GROUP_HQ[gname]
+    hq = info['hq']
+    if not hq or hq == '未公开': continue
+    add_edge(cid, '总部位于', _hq_base(hq))
+    _p = nodes[cid]['p']
+    _p.update(hq=hq, source=_SRC_TABLE)
+    if info['revenue']: _p['revenue_2025'] = info['revenue']
+    if info['share']: _p['share_2025'] = info['share']
+# 麦太保隶属 KKR/HiKOKI 集团，但自身总部在德国约廷根（联网核实）
+_mtb = _find_node('Company','麦太保')
+if _mtb:
+    _src_mtb = '工机控股/麦太保公开资料（2026-12-23 联网核对）'
+    add_edge(_mtb, '总部位于', _hq_base('德国·约廷根', _src_mtb))
+    nodes[_mtb]['p'].update(hq='德国·约廷根', source=_src_mtb)
+# Vontier / Fortive 合并节点：两条总部边
+_vf = _find_node('Company','Vontier / Fortive')
+if _vf:
+    add_edge(_vf, '总部位于', _hq_base('美国·马萨诸塞州'))
+    add_edge(_vf, '总部位于', _hq_base('美国·华盛顿州埃弗雷特'))
+    nodes[_vf]['p'].update(hq='美国·马萨诸塞州（Vontier）/ 美国·华盛顿州埃弗雷特（Fortive）', source=_SRC_TABLE)
+# 联网核实的制造基地（仅官网/年报/公开披露，逐条标来源）
+PLANTS = [
+ ('东成总部与主要生产基地，占地35万㎡、建筑39万㎡，位于天汾电动工具产业园',
+  '东成集团', ['中国·启东'], '东成官网 dongcheng-tool.com/about/about-us'),
+ ('宝时得全球总部及苏州工业园区制造基地，占地11.5万㎡、年产能1000万台',
+  'Positec 宝时得', ['中国·苏州'], '宝时得官网 positecgroup.com.cn/about/quality.aspx'),
+ ('TTI 在中国的主要制造中心（集团总部香港），另在越南/美国南卡/墨西哥设厂',
+  'TTI 创科实业 Techtronic Industries', ['中国·东莞'], 'TTI 年报与行业公开披露（2026-12-23 核对）'),
+ ('浙江锐奇全资子公司 KEN TOOLS (THAILAND) 海外生产基地，2024 年逐步投产',
+  '锐奇股份 KEN', ['泰国'], '锐奇股份 2024/2025 年度报告摘要（300126）'),
+ ('宝时得制造基地之一', 'Positec 宝时得', ['中国·张家港','中国·昆山','越南'],
+  '宝时得官网 positecgroup.com.cn/about/index.aspx；昆山基地聚焦商用园林工具'),
+ ('泉峰控股扩建中的海外制造基地，面向北美需求', 'Chervon 泉峰控股', ['越南'],
+  '泉峰控股公开披露与行业资料（2026-12-23 核对）'),
+]
+for _desc, _co, _places, _src in PLANTS:
+    _cid = _find_node('Company', _co)
+    if not _cid: continue
+    for _pl in _places:
+        _bid = _hq_base(_pl, _src)
+        add_edge(_cid, '设厂于', _bid)
+        _enrich_base(_bid, _desc, _src)
+for _cluster, _city in [('启东基地','中国·启东'), ('永康基地','中国·浙江')]:
+    if _cluster in base_ids and _city in hq_bases:
+        add_edge(base_ids[_cluster], '位于', hq_bases[_city])
+
+# 9.10.2 失效案例 → 失效模式（依据案例 cause / item / avoid 文本实证映射，不强行全连）
+FAILURE_MODE_KW = {
+ '碳刷磨损过度/弹簧压力衰减导致换向火花': ['碳刷','换向火花','火花等级','弹簧压力'],
+ '换向器沟槽/云母突出/片间短路': ['换向器','云母','片间短路','沟槽'],
+ '霍尔传感器失效/换相错序': ['霍尔','换相错序','换相'],
+ '功率 MOSFET 过热击穿/导通电阻上升': ['MOSFET','功率器件','导通电阻','功率管'],
+ '锂电芯热失控蔓延/BMS 保护失效': ['热失控','BMS','电芯','电池包保护'],
+ '行星齿轮润滑脂劣化/轴承早期失效': ['行星齿轮','齿轮箱','润滑脂','轴承'],
+ '绝缘老化/爬电起痕导致介电强度失败': ['绝缘老化','爬电','起痕','介电强度','绝缘击穿'],
+ '防尘密封圈破损导致粉尘侵入': ['密封圈','粉尘侵入','防尘','IP防护'],
+ 'ESD 导致控制器复位/误启动': ['ESD','静电','误启动','控制器复位'],
+ '夹头自锁机构失效导致工作头脱落': ['夹头','自锁','工作头脱落'],
+}
+mode_ids = {n['n']: i for i, n in nodes.items() if n['t'] == 'FailureMode'}
+_fc_matched = 0
+for i, n in list(nodes.items()):
+    if n['t'] != 'FailureCase': continue
+    _p = n.get('p', {})
+    _txt = ' '.join([n['n'], n.get('d',''), str(_p.get('cause','')), str(_p.get('item','')), str(_p.get('avoid',''))])
+    _hit = False
+    for _mode, _kws in FAILURE_MODE_KW.items():
+        if _mode in mode_ids and any(_k in _txt for _k in _kws):
+            add_edge(i, '属于失效模式', mode_ids[_mode]); _hit = True
+    if _hit: _fc_matched += 1
+print('失效案例命中失效模式:', _fc_matched)
+
+# 9.10.3 认证链路（认证依据 / 认证试验，仅按公开认证标准适用范围整理）
+cert_ids = {n['n']: i for i, n in nodes.items() if n['t']=='Standard' and n['c']=='认证'}
+std_nodes = [(i, n['n']) for i, n in nodes.items() if n['t']=='Standard' and n['c']!='认证']
+CERT_STD_PAT = {
+ '3C 认证': r'^(?:GB(?:/T)?\s*(?:3883|4343|4706))',
+ 'CE 认证': r'^(?:EN\s*(?:62841|60745|55014|61000)|IEC\s*(?:62841|60745)|CISPR\s*14)',
+}
+for _cname, _pat in CERT_STD_PAT.items():
+    if _cname not in cert_ids: continue
+    _cid = cert_ids[_cname]
+    nodes[_cid]['p']['source'] = '依据公开认证目录与标准适用范围整理（2026-12-23）'
+    for _sid, _snm in std_nodes[:]:
+        if re.search(_pat, _snm, re.I): add_edge(_cid, '认证依据', _sid)
+    for _tid, _tn in nodes.items():
+        if _tn['t'] != 'TestCase': continue
+        _s = ' '.join([str(_tn['p'].get('std','')), str(_tn['p'].get('std_version',''))])
+        if re.search(_pat, _s.strip(), re.I): add_edge(_cid, '认证试验', _tid)
+
 # ---------------------------------------------------------------- 10. 悬空边清理 + 输出
 valid = set(nodes.keys())
 edges = [e for e in edges if e['s'] in valid and e['t'] in valid]
@@ -1023,8 +1178,8 @@ from relations import augment_relations as _augment
 _n_added = _augment(nodes, edges)
 print('关系补全新增边:', _n_added)
 
-meta = dict(name='电动工具知识图谱', build='2026-12-22',
-            source='电动工具知识库六库 + 技术知识层(联网核对)',
+meta = dict(name='电动工具知识图谱', build='2026-12-23',
+            source='电动工具知识库六库 + 集团品牌图谱对照表 + 技术知识层(联网核对)',
             nodes=len(nodes), edges=len(edges),
             types=dict(Counter(n['t'] for n in nodes.values())),
             rels=dict(Counter(e['r'] for e in edges)),

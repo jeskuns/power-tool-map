@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>电动工具知识图谱</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23191f28'/%3E%3Cpath d='M10 27h8M10 33h8M8 30h6' stroke='%23fbbf24' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='18' y='22' width='28' height='16' rx='4' fill='%23fbbf24'/%3E%3Cpath d='M30 38l-3 14h9l3-14z' fill='%23fbbf24'/%3E%3Crect x='27' y='52' width='12' height='5' rx='1' fill='%2338bdf8'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/style.css?v=20261223a">
+<link rel="stylesheet" href="assets/style.css?v=20261223b">
 </head>
 <body>
 <div id="app">
@@ -94,6 +94,7 @@
           <li><b>拖拽节点</b>：手动调整位置；<b>拖拽空白</b>：平移画布</li>
           <li><b>滚轮 / ＋－</b>：以指针或画布中心缩放视图</li>
           <li><b>顶部搜索</b>：输入型号、品牌、标准号、知识点后点选跳转</li>
+          <li><b>定位链接</b>：点选节点会更新地址栏 <code>#node=…</code>，详情右上角 <b>🔗</b> 可复制分享链接</li>
         </ul>
       </div>
     </aside>
@@ -117,7 +118,10 @@
     <aside id="detail" class="detail hidden">
       <div class="detail-h">
         <span id="detail-type" class="detail-type"></span>
-        <button id="detail-close">×</button>
+        <div class="detail-h-actions">
+          <button id="detail-copy" title="复制当前节点定位链接" aria-label="复制定位链接">🔗</button>
+          <button id="detail-close" title="关闭" aria-label="关闭">×</button>
+        </div>
       </div>
       <h2 id="detail-name"></h2>
       <button id="detail-drill" class="focus-btn">↳ 展开下一级</button>
@@ -129,6 +133,6 @@
     </aside>
   </div>
 </div>
-<script src="assets/app.js?v=20261223a"></script>
+<script src="assets/app.js?v=20261223b"></script>
 </body>
 </html>

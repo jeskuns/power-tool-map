@@ -99,7 +99,7 @@ const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion',
   'EqCategory','Material','FailureMode','ProductVariety','IndustrialBase','Supplier'];
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
-let treePath=[], treeDepth={}, treeCapped=0, extraIds=new Set(), drilled={}, crumbHint='';
+let treePath=[], treeDepth={}, treeCapped=0, treeTotal=0, drillOffset={}, extraIds=new Set(), drilled={}, crumbHint='';
 let TOP_CATS=[]; // 11 个顶层类目，初始均匀铺开作种子，之后自由受力可被推开让路
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
@@ -120,9 +120,9 @@ async function init(){
   if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
-  fetch('data/images/index.json?v=20261223a').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
+  fetch('data/images/index.json?v=20261223b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261223a');
+    const resp = await fetch('data/graph.json?v=20261223b');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -150,7 +150,11 @@ async function init(){
   buildMiniStats();
   document.getElementById('meta-info').textContent =
     `${Object.keys(G.meta.types).length} 类实体 · ${Object.keys(G.meta.rels).length} 种关系 · 全图零孤立`;
+  const hashId=(location.hash.match(/^#node=(.+)$/)||[])[1];
   resetView();
+  if(hashId){
+    try{ const target=decodeURIComponent(hashId); if(byId[target]) jumpTo(target); }catch(e){}
+  }
   document.getElementById('loading').classList.add('hide');
 }
 
@@ -180,7 +184,8 @@ function resetView(){
   const rid=nidRoot();
   tx=0; ty=0; scale=1;
   selectedId=null; document.getElementById('detail').classList.add('hidden');
-  treePath=rid?[rid]:[]; treeDepth={}; treeCapped=0; extraIds=new Set(); drilled={}; crumbHint='';
+  treePath=rid?[rid]:[]; treeDepth={}; treeCapped=0; treeTotal=0; drillOffset={}; extraIds=new Set(); drilled={}; crumbHint='';
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
   // 初始即一张“活”的图谱：各类代表节点铺开，力导向持续浮动
   visible=new Set();
   G.nodes.forEach(n=>{ if(CORE_TYPES.includes(n.t)) visible.add(n.id); });
@@ -224,10 +229,12 @@ const DOWN_RELS = {
   '实现功能':2,'使用动力源':2,'依据原理':2,'通过运动':2,'细化':2,'典型功能':2,
   '适用功能':2,'用于部件':2,'测试对象':2,'依据标准':3,'经历测试':3,'测试不合格':3,
   '涉及机型':3,'涉及型号':3,'涉及部件':3,'关联测试项目':3,'包含材料':2,
-  '供货':1,'供应部件':1,'配套基地':1,'聚集整机厂':1,'共用供应商':2
+  '供货':1,'供应部件':1,'配套基地':1,'聚集整机厂':1,'共用供应商':2,
+  '总部位于':1,'设厂于':1,'位于':1,'属于失效模式':2,'认证依据':1,'认证试验':2
 };
 const DOWN_CAP = 64;
-function hierarchyChildren(id){
+function hierarchyChildren(id, offset){
+  offset=offset||0;
   const out=[], seen=new Set();
   const pathSet=new Set(treePath);
   const push=(other,rel,dir,prio)=>{
@@ -243,8 +250,9 @@ function hierarchyChildren(id){
     else if(e.r==='配套基地') push(e.s, e.r, '←', DOWN_RELS[e.r]);
   });
   out.sort((a,b)=>a.prio-b.prio || degree(b.id)-degree(a.id));
-  treeCapped=Math.max(0,out.length-DOWN_CAP);
-  return out.slice(0,DOWN_CAP);
+  treeTotal=out.length;
+  treeCapped=Math.max(0,out.length-offset-DOWN_CAP);
+  return out.slice(offset,offset+DOWN_CAP);
 }
 function updateCrumb(){
   const el=document.getElementById('crumb'); if(!el) return;
@@ -277,7 +285,8 @@ function drillDown(id, opts){
     const a=Math.random()*Math.PI*2; n.x=W/2+Math.cos(a)*60; n.y=H/2+Math.sin(a)*60;
   }
   visible.add(id);
-  const children=hierarchyChildren(id);
+  const off=drillOffset[id]||0;
+  const children=hierarchyChildren(id,off);
   const added=[];
   children.forEach((c,i)=>{
     if(visible.has(c.id)) return;
@@ -287,13 +296,14 @@ function drillDown(id, opts){
     m.x=n.x+Math.cos(a)*70; m.y=n.y+Math.sin(a)*70; m.vx=0; m.vy=0;
     visible.add(c.id); added.push(c.id); treeDepth[c.id]=treePath.length;
   });
+  if(added.length||children.length) drillOffset[id]=off+children.length;
   if(added.length){
-    drilled[id]=added;
+    drilled[id]=(drilled[id]||[]).concat(added);
     crumbHint=`已长出下一级 ${added.length} 项${treeCapped>0?'（另有 '+treeCapped+' 项）':''}`;
+  }else if(children.length){
+    crumbHint=`下一级 ${children.length} 项已展开${treeCapped>0?'（另有 '+treeCapped+' 项）':''}，可继续点子节点`;
   }else{
-    crumbHint=children.length
-      ? `下一级 ${children.length} 项已展开${treeCapped>0?'（另有 '+treeCapped+' 项）':''}，可继续点子节点`
-      : '已是末级';
+    crumbHint=treeTotal?'下一级已全部展开，可继续点子节点':'已是末级';
   }
   focusId=id;
   alpha=Math.max(alpha,.85); kick();
@@ -391,7 +401,8 @@ function collapseNode(id){
     const collect=x=>{ (drilled[x]||[]).forEach(k=>{ if(byId[k]&&!isPinned(k)){ kill.add(k); collect(k); } }); };
     kids.forEach(k=>{ if(byId[k]&&!isPinned(k)){ kill.add(k); collect(k); } });
     kill.forEach(k=>visible.delete(k));
-    delete drilled[id]; kids.forEach(k=>delete drilled[k]);
+    delete drilled[id]; delete drillOffset[id];
+    kids.forEach(k=>{ delete drilled[k]; delete drillOffset[k]; });
     extraIds=new Set(); crumbHint='已收起该分支';
     const i=treePath.indexOf(id);
     if(i>0) treePath=treePath.slice(0,i+1);
@@ -707,7 +718,7 @@ function getImgSrc(path){
   if(shardCache[shard]) return shardCache[shard][path] || null;
   if(!shardLoading[shard]){
     shardLoading[shard]=true;
-    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223a';
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223b';
     fetch('data/images/'+shardFile)
       .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
       .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});
@@ -953,15 +964,28 @@ function select(id){
   document.querySelectorAll('#detail-rels .rel-item').forEach(el=>{
     el.onclick=()=>jumpTo(el.dataset.id);
   });
+  try{ history.replaceState(null,'','#node='+encodeURIComponent(id)); }catch(e){}
   const drill=document.getElementById('detail-drill');
   if(drill){
     const capBefore=treeCapped;
-    const next=hierarchyChildren(id);
+    const off=drillOffset[id]||0;
+    const next=hierarchyChildren(id,off);
     treeCapped=capBefore; // 保留「叠加邻居」时的未显示计数
-    drill.textContent=next.length?`↳ 展开下一级（${next.length} 项）`:'● 已是末级，无更细分支';
-    drill.disabled=!next.length;
-    drill.onclick=()=>{ if(next.length) drillDown(id); };
+    const left=Math.max(0,treeTotal-off);
+    drill.textContent=left
+      ? (off?`↳ 展开更多（本批 ${next.length} 项，余 ${left-next.length}）`:`↳ 展开下一级（${left} 项）`)
+      : '● 已是末级，无更细分支';
+    drill.disabled=!left;
+    drill.onclick=()=>{ if(left) drillDown(id); };
   }
+  const copy=document.getElementById('detail-copy');
+  if(copy) copy.onclick=()=>{
+    const url=location.href;
+    const done=()=>{ copy.title='已复制定位链接'; setTimeout(()=>{copy.title='复制当前节点定位链接';},1500); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done).catch(()=>{});
+    else { const ta=document.createElement('textarea'); ta.value=url; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); done(); }catch(e){} ta.remove(); }
+  };
 }
 function propValue(k,v){
   if(k==='path'){
@@ -983,7 +1007,8 @@ function propLabel(k){
     equipment:'设备',product:'产品类别',category:'类别',range:'量程',accuracy:'精度',standard:'依据标准',
     model:'型号',item:'项目',cause:'原因',avoid:'规避',dept:'部门',sev:'严重度',date:'日期',
     basis:'依据',difficulty:'难度',verify:'核验',source:'来源',outline_count:'大纲条数',
-    stock:'股票代码',parts:'供应部件',location:'所在地'};
+    stock:'股票代码',parts:'供应部件',location:'所在地',hq:'总部',
+    revenue_2025:'2025营收',share_2025:'2025份额',kind:'基地类型'};
   return m[k]||k;
 }
 

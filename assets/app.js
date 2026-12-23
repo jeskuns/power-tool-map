@@ -25,7 +25,6 @@ const TYPE_STYLE = {
   Equipment:   {c:'#94a3b8', r:9,  s:'circle'},
   KnowledgePoint:{c:'#e879f9', r:7, s:'circle'},
   KPDomain:    {c:'#a21caf', r:10, s:'circle'},
-  StdCatalog:  {c:'#c4b5fd', r:11, s:'diamond'},
   EqCategory:  {c:'#64748b', r:11, s:'diamond'},
   Material:    {c:'#fbbf24', r:10, s:'diamond'},
   FailureMode: {c:'#ef4444', r:10, s:'circle'},
@@ -44,7 +43,7 @@ const PALETTES = {
     Principle:'#a292c9',SafetyClass:'#c98fa8',PowerSource:'#83b894',UseDomain:'#6eb2a8',
     Brand:'#79aacb',Company:'#8b9ac9',Category:'#cdb36b',Model:'#7da6cc',Standard:'#ae91c4',
     TestItem:'#7cb59c',TestModel:'#6fb8ac',TestCase:'#8ec0aa',FailureCase:'#c97b7b',Equipment:'#98a6b5',
-    KnowledgePoint:'#c28fc0',KPDomain:'#a47dae',StdCatalog:'#9a8bc4',EqCategory:'#8392a2',
+    KnowledgePoint:'#c28fc0',KPDomain:'#a47dae',EqCategory:'#8392a2',
     Material:'#d0b06c',FailureMode:'#c87a7a',
     TopCategory:'#d9a758',SubCategory:'#bfa77c',ProductVariety:'#79aacb',
     Property:'#8ec0aa',ControlFeature:'#a292c9',
@@ -55,7 +54,7 @@ const PALETTES = {
     Principle:'#7b6aa8',SafetyClass:'#a86b85',PowerSource:'#52875e',UseDomain:'#438a7f',
     Brand:'#457d9e',Company:'#5d6ea8',Category:'#9c7d30',Model:'#4d79a8',Standard:'#84659e',
     TestItem:'#4b8a72',TestModel:'#3f867b',TestCase:'#5e9b83',FailureCase:'#b35e5e',Equipment:'#6b7a8a',
-    KnowledgePoint:'#9a6498',KPDomain:'#825b8e',StdCatalog:'#7365a6',EqCategory:'#617082',
+    KnowledgePoint:'#9a6498',KPDomain:'#825b8e',EqCategory:'#617082',
     Material:'#9c7a35',FailureMode:'#ad5b5b',
     TopCategory:'#a8742c',SubCategory:'#977f56',ProductVariety:'#457d9e',
     Property:'#4b8a72',ControlFeature:'#7b6aa8',
@@ -66,7 +65,7 @@ const PALETTES = {
     Principle:'#a796cf',SafetyClass:'#d994b0',PowerSource:'#8fbe92',UseDomain:'#7cc2b2',
     Brand:'#7ab0d4',Company:'#949bd0',Category:'#dcc47a',Model:'#8aaad8',Standard:'#c39ad4',
     TestItem:'#87c2a5',TestModel:'#7bc3b4',TestCase:'#9ccdb5',FailureCase:'#d98c8c',Equipment:'#a9b4c0',
-    KnowledgePoint:'#d294c4',KPDomain:'#b989c8',StdCatalog:'#b3a2d8',EqCategory:'#96a3b2',
+    KnowledgePoint:'#d294c4',KPDomain:'#b989c8',EqCategory:'#96a3b2',
     Material:'#d6b884',FailureMode:'#d78787',
     TopCategory:'#d48a6a',SubCategory:'#c9ac86',ProductVariety:'#7ab0d4',
     Property:'#87c2a5',ControlFeature:'#a796cf',
@@ -90,7 +89,7 @@ const TYPE_LABEL = {
   Principle:'技术原理',SafetyClass:'防护等级',PowerSource:'动力源',UseDomain:'用途领域',
   Brand:'品牌',Company:'集团',Category:'品类',Model:'型号',Standard:'标准',
   TestItem:'测试项目',TestModel:'受试机型',TestCase:'测试用例',FailureCase:'失效案例',Equipment:'设备',
-  KnowledgePoint:'知识点',KPDomain:'知识点领域',StdCatalog:'标准分类',EqCategory:'设备类别',
+  KnowledgePoint:'知识点',KPDomain:'知识点领域',EqCategory:'设备类别',
   Material:'材料',FailureMode:'失效模式',TopCategory:'顶层类目',SubCategory:'子类目',
   ProductVariety:'产品品种',Property:'功能参数',ControlFeature:'控制功能',
   IndustrialBase:'产业基地',Supplier:'供应商'
@@ -121,9 +120,9 @@ async function init(){
   if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
-  fetch('data/images/index.json?v=20261221b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
+  fetch('data/images/index.json?v=20261223a').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261222l');
+    const resp = await fetch('data/graph.json?v=20261223a');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -224,7 +223,8 @@ const DOWN_RELS = {
   '包含部件':1,'包含知识点':2,'包含设备':2,'生产型号':1,'拥有品牌':1,'属于品类':1,
   '实现功能':2,'使用动力源':2,'依据原理':2,'通过运动':2,'细化':2,'典型功能':2,
   '适用功能':2,'用于部件':2,'测试对象':2,'依据标准':3,'经历测试':3,'测试不合格':3,
-  '涉及机型':3,'涉及型号':3,'涉及部件':3,'关联测试项目':3,'包含材料':2
+  '涉及机型':3,'涉及型号':3,'涉及部件':3,'关联测试项目':3,'包含材料':2,
+  '供货':1,'供应部件':1,'配套基地':1,'聚集整机厂':1,'共用供应商':2
 };
 const DOWN_CAP = 64;
 function hierarchyChildren(id){
@@ -237,9 +237,10 @@ function hierarchyChildren(id){
   (adj[id]?.out||[]).forEach(e=>{
     if(e.r in DOWN_RELS) push(e.t, e.r, '→', DOWN_RELS[e.r]);
   });
-  // 依据标准是「知识点/用例 → 标准」，从标准下钻时取反向
+  // 依据标准是「知识点/用例 → 标准」，配套基地是「供应商 → 产业基地」，从下钻目标取反向
   (adj[id]?.in||[]).forEach(e=>{
     if(e.r==='依据标准') push(e.s, e.r, '←', 4);
+    else if(e.r==='配套基地') push(e.s, e.r, '←', DOWN_RELS[e.r]);
   });
   out.sort((a,b)=>a.prio-b.prio || degree(b.id)-degree(a.id));
   treeCapped=Math.max(0,out.length-DOWN_CAP);
@@ -286,9 +287,14 @@ function drillDown(id, opts){
     m.x=n.x+Math.cos(a)*70; m.y=n.y+Math.sin(a)*70; m.vx=0; m.vy=0;
     visible.add(c.id); added.push(c.id); treeDepth[c.id]=treePath.length;
   });
-  drilled[id]=added;
-  extraIds=new Set(added);
-  crumbHint=added.length?`已长出下一级 ${added.length} 项${treeCapped>0?'（另有 '+treeCapped+' 项）':''}`:'已是末级';
+  if(added.length){
+    drilled[id]=added;
+    crumbHint=`已长出下一级 ${added.length} 项${treeCapped>0?'（另有 '+treeCapped+' 项）':''}`;
+  }else{
+    crumbHint=children.length
+      ? `下一级 ${children.length} 项已展开${treeCapped>0?'（另有 '+treeCapped+' 项）':''}，可继续点子节点`
+      : '已是末级';
+  }
   focusId=id;
   alpha=Math.max(alpha,.85); kick();
   select(id); updateCrumb();
@@ -373,7 +379,6 @@ function expandNode(id, opts){
   }
   if(added){ alpha=Math.max(alpha,.75); kick(); }
   if(opts.focus){ focusId=id; centerOn(id); }
-  updateStat();
   return added;
 }
 // 右键收起：优先收起该节点下钻长出的子树，其次收起它的邻居
@@ -411,9 +416,6 @@ function isPinned(id){
   return CORE_TYPES.includes(byId[id]?.t);
 }
 function expandAll(){ expandNeighbors(); }
-function updateStat(){
-  // 可选：显示当前可见数量
-}
 
 // ---------- 力导向模拟 ----------
 function tick(){
@@ -652,7 +654,6 @@ const ICON_GLYPHS = {
   Equipment:'<circle cx="32" cy="34" r="15"/><path d="M32 34l8-8M24 18h16"/><circle cx="32" cy="34" r="2" fill="{{C}}"/>',
   KnowledgePoint:'<path d="M32 20c-6-5-13-6-18-4v28c5-2 12-1 18 4 6-5 13-6 18-4V16c-5-2-12-1-18 4z"/><path d="M32 20v28"/>',
   KPDomain:'<path d="M15 20h12v30H15zM30 16h12v34H30zM44 24h6v26h-6z"/>',
-  StdCatalog:'<path d="M12 20h14l4 5h22v27H12z"/><path d="M12 30h40"/>',
   EqCategory:'<rect x="14" y="26" width="36" height="24" rx="3"/><path d="M24 26v-6h16v6M14 36h36M29 36h6"/>',
   Material:'<path d="M32 13L12 23l20 10 20-10zM12 33l20 10 20-10M12 43l20 10 20-10"/>',
   FailureMode:'<path d="M32 13a19 19 0 0 1 19 19M13 32a19 19 0 0 1 19-19"/><path d="M24 24l16 16M40 24L24 40"/><path d="M32 45v7"/>',
@@ -706,7 +707,7 @@ function getImgSrc(path){
   if(shardCache[shard]) return shardCache[shard][path] || null;
   if(!shardLoading[shard]){
     shardLoading[shard]=true;
-    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261221b';
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223a';
     fetch('data/images/'+shardFile)
       .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
       .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});
@@ -891,11 +892,13 @@ function pathToRoot(id){
   let cur=id;
   for(let step=0; step<12 && cur!==rid; step++){
     const cands=[];
-    (adj[cur]?.in||[]).forEach(e=>{ if(e.r in DOWN_RELS && !seen.has(e.s)) cands.push({id:e.s,prio:DOWN_RELS[e.r]}); });
+    (adj[cur]?.in||[]).forEach(e=>{ if(e.r in DOWN_RELS && !seen.has(e.s))
+      cands.push({id:e.s,prio:(e.r==='归类'||e.r==='细分')?0:DOWN_RELS[e.r]}); });
     (adj[cur]?.out||[]).forEach(e=>{ if(e.r==='依据标准' && !seen.has(e.t)) cands.push({id:e.t,prio:4}); });
     if(!cands.length) break;
-    // 先按语义层级优先级（涵盖试验/归类 优于 经历测试），再取度数最小的更具体分支
-    cands.sort((a,b)=>a.prio-b.prio || degree(a.id)-degree(b.id));
+    // 先按语义层级优先级，再优先已有面包屑上下文，最后取度数更高的代表性父节点（如 GB 3883.1 优于 GB 5023.1）
+    const inPath=id=>treePath.includes(id)?0:1;
+    cands.sort((a,b)=>a.prio-b.prio || inPath(a.id)-inPath(b.id) || degree(b.id)-degree(a.id));
     const parent=cands[0].id;
     path.unshift(parent); seen.add(parent); cur=parent;
   }
@@ -936,7 +939,7 @@ function select(id){
   // 属性
   const props=Object.entries(n.p||{}).filter(([k,v])=>v!==''&&v!=null&&v!==0);
   document.getElementById('detail-props').innerHTML = props.length
-    ? props.map(([k,v])=>`<div class="prop-row"><span class="prop-k">${esc(propLabel(k))}</span><span class="prop-v">${esc(String(v).slice(0,120))}</span></div>`).join('')
+    ? props.map(([k,v])=>`<div class="prop-row"><span class="prop-k">${esc(propLabel(k))}</span><span class="prop-v">${esc(String(propValue(k,v)).slice(0,120))}</span></div>`).join('')
     : '<div class="prop-row"><span class="prop-k">（无更多属性）</span></div>';
   // 关系
   const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
@@ -960,13 +963,27 @@ function select(id){
     drill.onclick=()=>{ if(next.length) drillDown(id); };
   }
 }
+function propValue(k,v){
+  if(k==='path'){
+    // 仅显示文件名，不把本机绝对路径暴露到线上页面
+    try{ return decodeURIComponent(String(v)).split(/[\\/]/).pop(); }
+    catch(e){ return String(v).split(/[\\/]/).pop(); }
+  }
+  return v;
+}
 function propLabel(k){
-  const m={b:'品牌',be:'品牌英文',t:'类型',c:'品类',c1:'大类',p:'动力',m:'型号',id:'编号',n:'名称',
-    v:'电压',w:'功率',tq:'扭矩',rpm:'转速',bpm:'冲击频率',kg:'重量',ah:'电池容量',bv:'电池电压',
-    s:'规格',u:'链接',en:'英文名',type:'品牌类型',count:'型号数',company:'公司',group:'集团',
-    year:'年份',status:'状态',path:'文件',code:'编号',test_type:'测试类型',std:'适用标准',
-    equipment:'设备',product:'产品类别',model:'型号',item:'项目',cause:'原因',avoid:'规避',
-    dept:'部门',sev:'严重度',date:'日期',basis:'依据',difficulty:'难度',verify:'核验'};
+  const m={b:'品牌',be:'品牌英文',brand:'品牌',t:'类型',c:'品类',c1:'大类',p:'动力',m:'型号',id:'编号',n:'名称',
+    v:'电压',voltage:'电压',w:'功率',power:'功率',tq:'扭矩',torque:'扭矩',rpm:'转速',bpm:'冲击频率',
+    kg:'重量',weight:'重量',ah:'电池容量',bv:'电池电压',battery:'电池',capacity:'容量',
+    s:'规格',specs:'规格',u:'链接',url:'链接',en:'英文名',type:'品牌类型',count:'型号数',company:'公司',group:'集团',
+    year:'年份',status:'状态',cat:'标准分类',doc_name:'文档标题',doc_count:'文档份数',pages:'页数',
+    format:'格式',path:'文件',code:'编号',test_type:'测试类型',std:'适用标准',std_version:'标准版次',
+    tool_type:'工具类型',judge_rule:'判定规则',test_steps:'试验步骤',env_condition:'环境条件',
+    sample_require:'样品要求',notes:'备注',effective_date:'生效日期',level:'等级',source_id:'来源编号',
+    equipment:'设备',product:'产品类别',category:'类别',range:'量程',accuracy:'精度',standard:'依据标准',
+    model:'型号',item:'项目',cause:'原因',avoid:'规避',dept:'部门',sev:'严重度',date:'日期',
+    basis:'依据',difficulty:'难度',verify:'核验',source:'来源',outline_count:'大纲条数',
+    stock:'股票代码',parts:'供应部件',location:'所在地'};
   return m[k]||k;
 }
 
@@ -1051,7 +1068,7 @@ function buildLegend(){
   const tc=THEME_CANVAS[theme];
   const shapes=[
     ['star',TYPE_STYLE.Root.c,'星形：根节点「电动工具」'],
-    ['diamond',TYPE_STYLE.Function.c,'菱形：功能 / 标准分类 / 设备类别 / 材料 / 产业基地'],
+    ['diamond',TYPE_STYLE.Function.c,'菱形：功能 / 顶层类目 / 材料 / 设备类别 / 产业基地'],
     ['circle',TYPE_STYLE.Brand.c,'圆形：其余实体，内嵌类别 SVG 图标；品牌与型号显示实图']
   ];
   const colors=[

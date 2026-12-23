@@ -101,7 +101,7 @@ const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion',
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
 let treePath=[], treeDepth={}, treeCapped=0, extraIds=new Set(), drilled={}, crumbHint='';
-let TOP_CATS=[]; // 11 个顶层类目，锚定在根节点周围的环上，保证始终可见
+let TOP_CATS=[]; // 11 个顶层类目，初始均匀铺开作种子，之后自由受力可被推开让路
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
@@ -172,7 +172,7 @@ function indexGraph(){
   G.edges.forEach(e=>{
     if(adj[e.s]&&adj[e.t]){ adj[e.s].out.push(e); adj[e.t].in.push(e); }
   });
-  // 顶层类目按数据顺序固定，环上分布稳定
+  // 顶层类目按数据顺序取 11 个，仅用于初始种子布局
   TOP_CATS=G.nodes.filter(n=>n.t==='TopCategory');
 }
 
@@ -189,7 +189,7 @@ function resetView(){
   focusId=rid;
   seedPositions();
   if(rid&&byId[rid]){ byId[rid].x=W/2; byId[rid].y=H/2; }
-  // 11 个顶层类目均匀锚定在根节点周围的环上，一眼可数
+  // 11 个顶层类目初始均匀铺开作种子；之后不再锁定，随力导向自由散开
   placeTopCats();
   alpha=1; kick();
   updateCrumb();
@@ -329,7 +329,7 @@ function expandNeighbors(){
   if(selectedId) select(selectedId);
 }
 
-// 顶层类目均匀分布在根节点周围的环上（半径随画布尺寸）
+// 顶层类目仅在初始时均匀铺开作种子；之后完全交给力导向，可被推开让路
 function catRingRadius(){ return Math.max(190, Math.min(W,H)*0.30); }
 function placeTopCats(){
   const cx=W/2, cy=H/2, R=catRingRadius(), n=TOP_CATS.length;
@@ -418,9 +418,11 @@ function updateStat(){
 // ---------- 力导向模拟 ----------
 function tick(){
   const ids=[...visible].filter(id=>byId[id]&&isFinite(byId[id].x)&&isFinite(byId[id].y));
-  const k = Math.sqrt((W*H)/Math.max(ids.length,1))*0.82;
-  const REP = k*k*1.15;
-  // 斥力（O(n²)，节点数控制在 300 内）
+  const k = Math.sqrt((W*H)/Math.max(ids.length,1))*0.95;
+  const REP = k*k*1.25;
+  // 斥力 + 半径感知碰撞（O(n²)，节点数控制在 300 内）
+  // 碰撞项按节点大小额外分离，防止大节点（根/类目）视觉堆叠
+  const worldR = n => Math.max((TYPE_STYLE[n.t]||{r:8}).r, 6);
   for(let i=0;i<ids.length;i++){
     const a=byId[ids[i]];
     for(let j=i+1;j<ids.length;j++){
@@ -429,7 +431,9 @@ function tick(){
       let d2=dx*dx+dy*dy;
       if(d2<1){d2=1;dx=Math.random()-.5;dy=Math.random()-.5;}
       const d=Math.sqrt(d2);
-      const f=REP/d2;
+      let f=REP/d2;
+      const minD=(worldR(a)+worldR(b))*1.7;
+      if(d<minD) f+=(minD-d)*0.35; // 半径内额外推开，留出标签与连线空间
       const fx=dx/d*f, fy=dy/d*f;
       a.vx+=fx;a.vy+=fy;b.vx-=fx;b.vy-=fy;
     }
@@ -446,24 +450,15 @@ function tick(){
   });
   // 向心力；根节点额外居中，始终留在视野中心不被挤出
   const cx=W/2,cy=H/2, rootId=nidRoot();
-  ids.forEach(id=>{ const n=byId[id]; n.vx+=(cx-n.x)*0.008; n.vy+=(cy-n.y)*0.008; });
+  ids.forEach(id=>{ const n=byId[id]; n.vx+=(cx-n.x)*0.003; n.vy+=(cy-n.y)*0.003; });
   if(rootId&&byId[rootId]&&visible.has(rootId)){
     const r=byId[rootId]; r.vx+=(cx-r.x)*0.12; r.vy+=(cy-r.y)*0.12;
   }
-  // 顶层类目强锚定：直接把位置 lerp 到环上目标（缓慢整体旋转，仍“活”但分布稳定）
+  // 所有节点（含 11 类目）统一受力：类目不锁定位置，可被其他节点推开让路
   const t=performance.now()*0.00045;
-  const ringSpin=t*0.06, R=catRingRadius(), ncat=TOP_CATS.length;
-  const catSet=new Set(TOP_CATS.map(n=>n.id));
   ids.forEach((id,i)=>{
     const n=byId[id];
     if(dragNode===id){n.vx=0;n.vy=0;return;}
-    if(catSet.has(id)){
-      const idx=TOP_CATS.indexOf(n);
-      const a=-Math.PI/2 + idx*Math.PI*2/Math.max(ncat,1) + ringSpin;
-      const gx=cx+Math.cos(a)*R, gy=cy+Math.sin(a)*R;
-      n.x+=(gx-n.x)*0.12; n.y+=(gy-n.y)*0.12; n.vx=0; n.vy=0;
-      return;
-    }
     const ph=i*2.399963; // 黄金角，避免同相
     n.vx+=Math.sin(t+ph)*0.035;
     n.vy+=Math.cos(t*0.87+ph)*0.035;
@@ -745,7 +740,9 @@ function centerOn(id){
   tx=W/2-n.x*scale; ty=H/2-n.y*scale; kick();
 }
 function fitView(idsOverride){
-  const ids=(idsOverride||[...visible]).filter(id=>byId[id]?.x!==undefined);
+  // onclick 会把 MouseEvent 当参数传入，非数组一律忽略，回退到可见节点
+  const src=Array.isArray(idsOverride)?idsOverride:[...visible];
+  const ids=src.filter(id=>byId[id]?.x!==undefined);
   if(!ids.length)return;
   let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
   ids.forEach(id=>{const n=byId[id];minx=Math.min(minx,n.x);maxx=Math.max(maxx,n.x);
@@ -754,7 +751,7 @@ function fitView(idsOverride){
   scale=Math.min((W-200)/w,(H-160)/h,2.2); scale=Math.max(scale,.15);
   tx=W/2-(minx+maxx)/2*scale; ty=H/2-(miny+maxy)/2*scale; kick();
 }
-// 初始取景：只框住根节点 + 11 类目环，让类目清晰可读（外围节点留给探索）
+// 初始取景：框住根节点 + 11 类目种子位置，让类目清晰可读（外围节点留给探索）
 function fitCore(){
   const rid=nidRoot();
   const ids=[rid,...TOP_CATS.map(n=>n.id)].filter(id=>id&&byId[id]?.x!==undefined);

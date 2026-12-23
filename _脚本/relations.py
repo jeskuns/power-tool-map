@@ -12,8 +12,9 @@ STOP = set('的 了 和 与 在 是 有 及 等 为 对 中 上 下 不 可 以 
 STD_RE = re.compile(r'(?:GB/?T?\s?|IEC|EN|ISO|CISPR|UL)\s*[\d\.]+(?:-\d+)?')
 WORD_RE = re.compile(r'[\u4e00-\u9fff]{2,4}')
 
-# 根节点只连 11 个顶层类目（产品/结构/功能/材料/集团品牌/标准/安全/工艺/供应链/使用维护/市场）
-ROOT_LINKS = {'TopCategory':'涵盖大类'}
+# 根节点与顶层类目/部门视角的层级边统一由 industry_layer.py 生成「层级」边，
+# 这里不再补「涵盖大类」，避免与规范层级树重述
+ROOT_LINKS = {}
 MAX_KP_DEG = 6      # 每个知识点最多补几条知识点间边
 MAX_GROUP = 24      # 同标准/同关键词的分组超过此规模就跳过，防止爆炸
 

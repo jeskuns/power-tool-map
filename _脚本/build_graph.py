@@ -1768,8 +1768,15 @@ from relations import augment_relations as _augment
 _n_added = _augment(nodes, edges)
 print('关系补全新增边:', _n_added)
 
+# ---------------------------------------------------------------- 10.6 产业全景层（单父规范层级树 + 部门视角）
+# 六库只是起步参考：重述实体收敛、层级唯一化（统一「层级」边）、10 个部门视角入口
+from industry_layer import apply as _industry_apply
+_industry_info = _industry_apply(nodes, edges)
+print('产业全景层:', _industry_info)
+
 meta = dict(name='电动工具知识图谱', build='2026-12-23',
-            source='电动工具知识库六库 + 集团品牌图谱对照表 + 技术知识层(联网核对)',
+            source='电动工具全产业（六库真源 + 集团品牌图谱对照表 + 技术知识层 + 公开专利与岗位方向线索，联网核对）',
+            perspectives=_industry_info['perspectives'],
             nodes=len(nodes), edges=len(edges),
             types=dict(Counter(n['t'] for n in nodes.values())),
             rels=dict(Counter(e['r'] for e in edges)),

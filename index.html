@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>电动工具知识图谱</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23191f28'/%3E%3Cpath d='M10 27h8M10 33h8M8 30h6' stroke='%23fbbf24' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='18' y='22' width='28' height='16' rx='4' fill='%23fbbf24'/%3E%3Cpath d='M30 38l-3 14h9l3-14z' fill='%23fbbf24'/%3E%3Crect x='27' y='52' width='12' height='5' rx='1' fill='%2338bdf8'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/style.css?v=20261223e">
+<link rel="stylesheet" href="assets/style.css?v=20261223f">
 </head>
 <body>
 <div id="app">
@@ -56,9 +56,13 @@
     </div>
   </header>
 
+  <!-- 部门视角入口：采购 / 销售 / 技术 / 专利 / 生产制造 / 质量 / 财务 / 品牌 / 人事 -->
+  <div id="perspective-bar" class="perspective-bar"></div>
+
   <div id="main">
     <!-- 左侧筛选栏 -->
     <aside id="sidebar">
+      <div class="panel" id="lens-panel"></div>
       <div class="panel overview-panel">
         <div class="panel-h">图谱概览 <span class="hint">实时统计</span></div>
         <div class="hero-stats">
@@ -88,7 +92,8 @@
       <div class="panel">
         <div class="panel-h">操作指南</div>
         <ul class="tips">
-          <li><b>单击节点</b>：逐级下钻——它的下一级从节点旁生长出来，力导向推开，图越点越丰富</li>
+          <li><b>切换部门视角</b>：顶栏下方 10 个视角入口，每个部门都有专属起点、探索路线与提问</li>
+          <li><b>单击节点</b>：严格按「层级」逐级下钻（大类→中类→小类→实体→实例），仅沿唯一父子树生长，不再混入重述关系</li>
           <li><b>双击节点 / ⊕ 展开邻居</b>：叠加它的全部邻居自由探索；<b>右键节点</b>：收起该节点长出的分支</li>
           <li><b>上方路径</b>：点任一级返回；<b>⟲ 重置</b>：回到初始动态图谱</li>
           <li><b>拖拽节点</b>：手动调整位置；<b>拖拽空白</b>：平移画布</li>
@@ -133,6 +138,6 @@
     </aside>
   </div>
 </div>
-<script src="assets/app.js?v=20261223e"></script>
+<script src="assets/app.js?v=20261223f"></script>
 </body>
 </html>

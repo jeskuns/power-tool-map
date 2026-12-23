@@ -58,7 +58,12 @@ const TYPE_STYLE = {
   MaintenanceAction:{c:'#4ade80', r:10, s:'circle'},
   RepairPlan:  {c:'#6ee7b7', r:10, s:'circle'},
   ServiceLife: {c:'#f87171', r:9, s:'circle'},
-  CompetitorPair:{c:'#c084fc', r:10, s:'circle'}
+  CompetitorPair:{c:'#c084fc', r:10, s:'circle'},
+  Perspective: {c:'#f0b45b', r:17, s:'diamond'},
+  PatentClue:  {c:'#c4b5fd', r:11, s:'circle'},
+  PatentDirection:{c:'#a78bfa', r:11, s:'diamond'},
+  TalentRole:  {c:'#7dd3fc', r:11, s:'circle'},
+  TalentNote:  {c:'#94a3b8', r:9, s:'circle'}
 };
 // 三套护眼配色：暗色（柔和墨蓝）/ 亮色（暖米纸）/ 彩色（低饱和莫兰迪）
 const PALETTES = {
@@ -79,7 +84,9 @@ const PALETTES = {
     ManufacturingProcess:'#d0b06c',AssemblyProcess:'#c98a5e',SurfaceProcess:'#cdb36b',
     OEMFactory:'#d9a94e',SalesChannel:'#6eb2a8',WorkEnvironment:'#82c3cf',
     OperationStep:'#7aa9c9',MaintenanceAction:'#83b894',RepairPlan:'#8ec0aa',
-    ServiceLife:'#c97b7b',CompetitorPair:'#ae91c4'
+    ServiceLife:'#c97b7b',CompetitorPair:'#ae91c4',
+    Perspective:'#e8b96a',PatentClue:'#b49ed0',PatentDirection:'#a292c9',
+    TalentRole:'#7aa9c9',TalentNote:'#98a6b5'
   },
   light: {
     Root:'#a8742c',PartGroup:'#b36a45',Part:'#a95f45',Function:'#3d8a9c',Motion:'#4b98a4',
@@ -98,7 +105,9 @@ const PALETTES = {
     ManufacturingProcess:'#9c7a35',AssemblyProcess:'#b06a45',SurfaceProcess:'#9c7d30',
     OEMFactory:'#a8802c',SalesChannel:'#438a7f',WorkEnvironment:'#4b98a4',
     OperationStep:'#457d9e',MaintenanceAction:'#52875e',RepairPlan:'#5e9b83',
-    ServiceLife:'#b35e5e',CompetitorPair:'#84659e'
+    ServiceLife:'#b35e5e',CompetitorPair:'#84659e',
+    Perspective:'#a8742c',PatentClue:'#84659e',PatentDirection:'#7b6aa8',
+    TalentRole:'#457d9e',TalentNote:'#6b7a8a'
   },
   color: {
     Root:'#d48a6a',PartGroup:'#dd9b72',Part:'#e2b07a',Function:'#6bb8c4',Motion:'#7fc9cf',
@@ -117,7 +126,9 @@ const PALETTES = {
     ManufacturingProcess:'#d6b884',AssemblyProcess:'#dd9b72',SurfaceProcess:'#dcc47a',
     OEMFactory:'#d6ab6e',SalesChannel:'#7cc2b2',WorkEnvironment:'#7fc9cf',
     OperationStep:'#7ab0d4',MaintenanceAction:'#8fbe92',RepairPlan:'#9ccdb5',
-    ServiceLife:'#d98c8c',CompetitorPair:'#c39ad4'
+    ServiceLife:'#d98c8c',CompetitorPair:'#c39ad4',
+    Perspective:'#d48a6a',PatentClue:'#b3a2d8',PatentDirection:'#a796cf',
+    TalentRole:'#7ab0d4',TalentNote:'#a9b4c0'
   }
 };
 const THEME_CANVAS = {
@@ -148,7 +159,9 @@ const TYPE_LABEL = {
   ManufacturingProcess:'制造工艺',AssemblyProcess:'装配工艺',SurfaceProcess:'表面处理工艺',
   OEMFactory:'代工厂',SalesChannel:'销售渠道',WorkEnvironment:'作业环境',
   OperationStep:'操作步骤',MaintenanceAction:'维护保养',RepairPlan:'维修方案',
-  ServiceLife:'使用寿命',CompetitorPair:'竞品关系'
+  ServiceLife:'使用寿命',CompetitorPair:'竞品关系',
+  Perspective:'部门视角',PatentClue:'公开专利线索',PatentDirection:'专利保护方向',
+  TalentRole:'岗位方向',TalentNote:'人才线索说明'
 };
 const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion','Principle',
   'SafetyClass','PowerSource','UseDomain','Category','Brand','Company','TestItem','KPDomain',
@@ -156,7 +169,9 @@ const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion',
 
 let G = {nodes:[],edges:[]}, byId={}, adj={}, visible=new Set(), focusId=null, ROOT_ID=null;
 let treePath=[], treeDepth={}, treeCapped=0, treeTotal=0, drillOffset={}, extraIds=new Set(), drilled={}, crumbHint='';
-let TOP_CATS=[]; // 11 个顶层类目，初始均匀铺开作种子，之后自由受力可被推开让路
+let TOP_CATS=[]; // 13 个产业大类，初始均匀铺开作种子，之后自由受力可被推开让路
+let PERSPECTIVES=[]; // 10 个部门视角入口
+let activePerspective=null;
 let canvas, ctx, W, H, dpr=1;
 let tx=0, ty=0, scale=1;
 let nodeList=[], edgeList=[], imgCache={};
@@ -176,9 +191,9 @@ async function init(){
   if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
-  fetch('data/images/index.json?v=20261223e').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
+  fetch('data/images/index.json?v=20261223f').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261223e');
+    const resp = await fetch('data/graph.json?v=20261223f');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -201,6 +216,8 @@ async function init(){
   }
   indexGraph();
   applyTheme(loadTheme());
+  activePerspective=PERSPECTIVES[0]?.id||null;
+  buildPerspectiveBar(); buildLensPanel();
   animateNumber(document.getElementById('stat-nodes'), G.meta.nodes);
   animateNumber(document.getElementById('stat-edges'), G.meta.edges);
   buildMiniStats();
@@ -231,8 +248,10 @@ function indexGraph(){
   G.edges.forEach(e=>{
     if(adj[e.s]&&adj[e.t]){ adj[e.s].out.push(e); adj[e.t].in.push(e); }
   });
-  // 顶层类目按数据顺序取 11 个，仅用于初始种子布局
+  // 顶层类目按数据顺序取 13 个，仅用于初始种子布局；部门视角按 order 排序
   TOP_CATS=G.nodes.filter(n=>n.t==='TopCategory');
+  PERSPECTIVES=G.nodes.filter(n=>n.t==='Perspective')
+    .sort((a,b)=>(a.p?.order||0)-(b.p?.order||0));
 }
 
 // ---------- 视图管理 ----------
@@ -242,15 +261,24 @@ function resetView(){
   selectedId=null; document.getElementById('detail').classList.add('hidden');
   treePath=rid?[rid]:[]; treeDepth={}; treeCapped=0; treeTotal=0; drillOffset={}; extraIds=new Set(); drilled={}; crumbHint='';
   try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
-  // 初始即一张“活”的图谱：各类代表节点铺开，力导向持续浮动
+  // 初始即一张“活”的图谱：13 个大类和各类代表节点铺开，部门视角的入口与路线额外高亮
   visible=new Set();
   G.nodes.forEach(n=>{ if(CORE_TYPES.includes(n.t)) visible.add(n.id); });
+  const pv=activePerspective?byId[activePerspective]:null;
+  if(pv){
+    treePath=[rid,pv.id].filter(Boolean);
+    visible.add(pv.id);
+    (pv.p?.entry_ids||[]).forEach(id=>visible.add(id));
+    (pv.p?.route_ids||[]).forEach(id=>visible.add(id));
+    crumbHint=`${pv.p?.role||pv.n}视角 · 已铺开入口与路线，单击节点逐级下钻`;
+  }
   trimVisible();
-  focusId=rid;
+  focusId=pv?pv.id:rid;
   seedPositions();
   if(rid&&byId[rid]){ byId[rid].x=W/2; byId[rid].y=H/2; }
-  // 11 个顶层类目初始均匀铺开作种子；之后不再锁定，随力导向自由散开
+  // 13 个大类初始均匀铺开作种子；之后不再锁定，随力导向自由散开
   placeTopCats();
+  if(pv){ pv.x=W/2; pv.y=H/2+Math.min(W,H)*0.12; }
   alpha=1; kick();
   updateCrumb();
   setTimeout(fitCore,60);
@@ -277,37 +305,22 @@ function trimVisible(){
 }
 function degree(id){ return (adj[id]?adj[id].in.length+adj[id].out.length:0); }
 
-// ---------- 层级下钻（点击一级弹出下一级分支） ----------
-// 只把语义上「向下」的关系当作下一级；归属大类/反向归类等向上边不参与
-const DOWN_RELS = {
-  '涵盖大类':0,'细分':0,'归类':1,'涵盖试验':1,'涵盖知识点':2,'涵盖用例':2,
-  '包含部件':1,'包含知识点':2,'包含设备':2,'生产型号':1,'拥有品牌':1,'属于品类':1,
-  '实现功能':2,'使用动力源':2,'依据原理':2,'通过运动':2,'细化':2,'典型功能':2,
-  '适用功能':2,'用于部件':2,'测试对象':2,'依据标准':3,'经历测试':3,'测试不合格':3,
-  '涉及机型':3,'涉及型号':3,'涉及部件':3,'关联测试项目':3,'包含材料':2,
-  '供货':1,'供应部件':1,'配套基地':1,'聚集整机厂':1,'共用供应商':2,
-  '总部位于':1,'设厂于':1,'位于':1,'属于失效模式':2,'认证依据':1,'认证试验':2,
-  '下一步':1,'包含条款':2,
-  '典型场景':1,'代表制造商':2,'适用标准':2,'配套功能':2,'对应设备':2,'拥有子品牌':1,
-  '防护措施':1,'通过渠道销售':2,'供货渠道':2,'适用工具类别':2,'涉及维护':2,
-  '由试验测定':2,'测量设备':2,'包含试验':2,'竞品一方':2,'竞品另一方':2,'代工品类':2
-};
+// ---------- 严格分级下钻：只沿唯一「层级」边，大类→中类→小类→实体→实例 ----------
+// 其它 60+ 语义关系（供货、适用、竞品、依据标准等）保留为「关联」，供双击/⊕ 自由探索，不混入层级
+const HIER_REL = '层级';
+const DOWN_RELS = { '层级':0, '视角入口':1 }; // 兼容路径计算
 const DOWN_CAP = 64;
 function hierarchyChildren(id, offset){
   offset=offset||0;
   const out=[], seen=new Set();
   const pathSet=new Set(treePath);
-  const push=(other,rel,dir,prio)=>{
+  const push=(other,rel,prio)=>{
     if(!other||other===id||seen.has(other)||pathSet.has(other)||!byId[other]) return;
-    seen.add(other); out.push({id:other,rel,dir,prio});
+    seen.add(other); out.push({id:other,rel,dir:'→',prio});
   };
   (adj[id]?.out||[]).forEach(e=>{
-    if(e.r in DOWN_RELS) push(e.t, e.r, '→', DOWN_RELS[e.r]);
-  });
-  // 依据标准是「知识点/用例 → 标准」，配套基地是「供应商 → 产业基地」，从下钻目标取反向
-  (adj[id]?.in||[]).forEach(e=>{
-    if(e.r==='依据标准') push(e.s, e.r, '←', 4);
-    else if(e.r==='配套基地') push(e.s, e.r, '←', DOWN_RELS[e.r]);
+    if(e.r===HIER_REL) push(e.t, e.r, 0);
+    else if(e.r==='视角入口') push(e.t, e.r, 1); // 点部门视角节点：直接长出该视角的入口
   });
   out.sort((a,b)=>a.prio-b.prio || degree(b.id)-degree(a.id));
   treeTotal=out.length;
@@ -363,7 +376,7 @@ function drillDown(id, opts){
   }else if(children.length){
     crumbHint=`下一级 ${children.length} 项已展开${treeCapped>0?'（另有 '+treeCapped+' 项）':''}，可继续点子节点`;
   }else{
-    crumbHint=treeTotal?'下一级已全部展开，可继续点子节点':'已是末级';
+    crumbHint=treeTotal?'下一级已全部展开，可继续点子节点':'层级已到末级，可点「展开关联」继续探索';
   }
   focusId=id;
   alpha=Math.max(alpha,.85); kick();
@@ -737,7 +750,12 @@ const ICON_GLYPHS = {
   Supplier:'<path d="M12 22h26v20H12zM38 28h7l6 7v7h-13z"/><circle cx="21" cy="45" r="4" fill="{{C}}"/><circle cx="45" cy="45" r="4" fill="{{C}}"/>',
   TestSolution:'<path d="M18 12h20l8 8v32H18z"/><path d="M38 12v8h8M24 33l5 5 10-11"/>',
   Clause:'<path d="M16 14h32v36H16z"/><path d="M22 24h20M22 32h20M22 40h13"/><circle cx="45" cy="40" r="3" fill="{{C}}"/>',
-  ProcessStep:'<circle cx="16" cy="32" r="6"/><circle cx="48" cy="32" r="6"/><path d="M23 32h18M36 27l6 5-6 5"/>'
+  ProcessStep:'<circle cx="16" cy="32" r="6"/><circle cx="48" cy="32" r="6"/><path d="M23 32h18M36 27l6 5-6 5"/>',
+  Perspective:'<circle cx="32" cy="32" r="7"/><path d="M32 10v10M32 44v10M10 32h10M44 32h10M17 17l7 7M40 40l7 7M47 17l-7 7M24 40l-7 7"/>',
+  PatentClue:'<path d="M18 14h20l8 8v28H18z"/><path d="M38 14v8h8M24 34h16M24 42h11"/><circle cx="42" cy="42" r="5"/>',
+  PatentDirection:'<path d="M32 11l6 15 16 1-12 10 4 16-14-9-14 9 4-16-12-10 16-1z"/>',
+  TalentRole:'<circle cx="32" cy="21" r="8"/><path d="M16 49c0-9 7-15 16-15s16 6 16 15"/><path d="M48 24h8M52 20v8"/>',
+  TalentNote:'<path d="M18 12h20l8 8v32H18z"/><path d="M38 12v8h8M24 30h16M24 38h16M24 46h10"/>'
 };
 // 11 个品类专属工具剪影
 const CAT_GLYPHS = {
@@ -855,6 +873,41 @@ function hitTest(sx,sy){
   }
   return best;
 }
+// ---------- 部门视角入口与探索路线 ----------
+function buildPerspectiveBar(){
+  const bar=document.getElementById('perspective-bar'); if(!bar) return;
+  bar.innerHTML=`<span class="pb-label">部门视角</span>`+PERSPECTIVES.map(p=>
+    `<button type="button" class="pb-btn${activePerspective===p.id?' active':''}" data-id="${p.id}" `+
+    `title="${esc(p.p?.subtitle||'')}"><span class="pb-ico">${esc(p.p?.icon||'◎')}</span>${esc(p.n)}</button>`).join('');
+  bar.querySelectorAll('.pb-btn').forEach(b=>b.onclick=()=>setPerspective(b.dataset.id));
+}
+function buildLensPanel(){
+  const box=document.getElementById('lens-panel'); if(!box) return;
+  const p=activePerspective?byId[activePerspective]:null;
+  if(!p){ box.innerHTML=''; return; }
+  const qs=(p.p?.questions||[]).map(s=>`<li>${esc(s)}</li>`).join('');
+  const r=(p.p?.route_ids||[]).filter(id=>byId[id]);
+  const route=r.map((id,i)=>
+    `${i?'<span class="lr-sep">→</span>':''}<button class="lr-node" data-id="${id}" title="点此定位">${esc(byId[id].n)}</button>`).join('');
+  box.innerHTML=`<div class="panel-h">${esc(p.p?.icon||'◎')} ${esc(p.n)} <span class="hint">${esc(p.p?.role||'')}视角</span></div>`+
+    `<div class="lens-sub">${esc(p.p?.subtitle||'')}</div>`+
+    `<div class="lens-sec">探索路线（点节点直达）</div><div class="lens-route">${route}</div>`+
+    `<div class="lens-sec">带着这些问题往下挖</div><ul class="lens-q">${qs}</ul>`+
+    `<button class="lens-go" id="btn-lens-route">↳ 沿路线逐层展开</button>`;
+  box.querySelectorAll('.lr-node').forEach(b=>b.onclick=()=>jumpTo(b.dataset.id));
+  const go=document.getElementById('btn-lens-route');
+  if(go) go.onclick=()=>{
+    r.forEach((id,i)=>setTimeout(()=>{ if(!visible.has(id)) drillDown(id,{focus:i===r.length-1}); },i*160));
+    crumbHint=`已沿「${p.n}」路线展开 ${r.length} 个探索节点`;
+    setTimeout(updateCrumb,300);
+  };
+}
+function setPerspective(pid){
+  if(!byId[pid]) return;
+  activePerspective=pid;
+  buildPerspectiveBar(); buildLensPanel(); resetView();
+}
+
 function bindUI(){
   const c=canvas;
   c.addEventListener('mousedown',e=>{
@@ -965,17 +1018,11 @@ function bindSearch(){
 function pathToRoot(id){
   const rid=nidRoot(), path=[id], seen=new Set([id]);
   let cur=id;
-  for(let step=0; step<12 && cur!==rid; step++){
-    const cands=[];
-    (adj[cur]?.in||[]).forEach(e=>{ if(e.r in DOWN_RELS && !seen.has(e.s))
-      cands.push({id:e.s,prio:(e.r==='归类'||e.r==='细分')?0:DOWN_RELS[e.r]}); });
-    (adj[cur]?.out||[]).forEach(e=>{ if(e.r==='依据标准' && !seen.has(e.t)) cands.push({id:e.t,prio:4}); });
-    if(!cands.length) break;
-    // 先按语义层级优先级，再优先已有面包屑上下文，最后取度数更高的代表性父节点（如 GB 3883.1 优于 GB 5023.1）
-    const inPath=id=>treePath.includes(id)?0:1;
-    cands.sort((a,b)=>a.prio-b.prio || inPath(a.id)-inPath(b.id) || degree(b.id)-degree(a.id));
-    const parent=cands[0].id;
-    path.unshift(parent); seen.add(parent); cur=parent;
+  // 单父规范层级树：沿「层级」入边逐级回溯即可，无歧义、无重述
+  for(let step=0; step<10 && cur!==rid; step++){
+    const pe=(adj[cur]?.in||[]).find(e=>e.r===HIER_REL && !seen.has(e.s));
+    if(!pe) break;
+    path.unshift(pe.s); seen.add(pe.s); cur=pe.s;
   }
   if(path[0]!==rid) path.unshift(rid);
   return path;
@@ -994,7 +1041,9 @@ function select(id){
   const n=byId[id]; if(!n)return;
   const d=document.getElementById('detail');
   d.classList.remove('hidden');
-  document.getElementById('detail-type').textContent=TYPE_LABEL[n.t]||n.t;
+  const lv=n.p?.hier_level;
+  document.getElementById('detail-type').textContent=
+    (TYPE_LABEL[n.t]||n.t) + (lv!=null && n.t!=='Perspective' ? ` · 第 ${lv} 级` : '');
   document.getElementById('detail-name').textContent=n.n||'';
   const imgBox=document.getElementById('detail-img');
   if(n.img && imgIndex[n.img]){
@@ -1012,7 +1061,8 @@ function select(id){
   }
   document.getElementById('detail-desc').textContent=n.d||'';
   // 属性
-  const props=Object.entries(n.p||{}).filter(([k,v])=>v!==''&&v!=null&&v!==0);
+  const SKIP_PROPS=new Set(['entry_ids','route_ids','questions','route','order']);
+  const props=Object.entries(n.p||{}).filter(([k,v])=>!SKIP_PROPS.has(k)&&v!==''&&v!=null&&v!==0&&!(Array.isArray(v)&&!v.length));
   document.getElementById('detail-props').innerHTML = props.length
     ? props.map(([k,v])=>`<div class="prop-row"><span class="prop-k">${esc(propLabel(k))}</span><span class="prop-v">${esc(String(propValue(k,v)).slice(0,120))}</span></div>`).join('')
     : '<div class="prop-row"><span class="prop-k">（无更多属性）</span></div>';
@@ -1036,11 +1086,21 @@ function select(id){
     const next=hierarchyChildren(id,off);
     treeCapped=capBefore; // 保留「叠加邻居」时的未显示计数
     const left=Math.max(0,treeTotal-off);
-    drill.textContent=left
-      ? (off?`↳ 展开更多（本批 ${next.length} 项，余 ${left-next.length}）`:`↳ 展开下一级（${left} 项）`)
-      : '● 已是末级，无更细分支';
-    drill.disabled=!left;
-    drill.onclick=()=>{ if(left) drillDown(id); };
+    const sem=(adj[id]?.out||[]).filter(e=>e.r!==HIER_REL&&e.r!=='视角入口').length+
+              (adj[id]?.in||[]).filter(e=>e.r!==HIER_REL).length;
+    if(left){
+      drill.textContent=off?`↳ 展开更多（本批 ${next.length} 项，余 ${left-next.length}）`:`↳ 展开下一级（${left} 项）`;
+      drill.disabled=false;
+      drill.onclick=()=>drillDown(id);
+    }else if(sem){
+      drill.textContent=`↳ 层级已到末级 · 展开关联（${sem} 条）`;
+      drill.disabled=false;
+      drill.onclick=()=>expandNeighbors();
+    }else{
+      drill.textContent='● 已是末级，无更细分支';
+      drill.disabled=true;
+      drill.onclick=null;
+    }
   }
   const copy=document.getElementById('detail-copy');
   if(copy) copy.onclick=()=>{
@@ -1077,7 +1137,9 @@ function propLabel(k){
     calib_notice:'外校通知单',calib_month:'外校月份',judgement:'判定规则',
     required_equipment:'所需设备',not_applicable:'不适用说明',
     clause:'条款',limit:'限值',scope:'适用范围',step:'步骤序号',name:'名称',
-    scene:'典型场景',manufacturers:'代表制造商',note:'说明'};
+    scene:'典型场景',manufacturers:'代表制造商',note:'说明',
+    role:'适用部门',subtitle:'视角说明',hier_level:'层级',hier_top:'所属大类',hier_parent:'上级节点',
+    alias:'别名',patent:'公开专利号',source:'来源'};
   return m[k]||k;
 }
 

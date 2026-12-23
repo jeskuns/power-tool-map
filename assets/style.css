@@ -205,6 +205,36 @@ body.sidebar-collapsed #sidebar-rail{display:flex}
   background:var(--hover);color:var(--accent);font-size:12px;cursor:pointer;transition:all .18s}
 .focus-btn:hover{box-shadow:0 3px 12px var(--shadow)}
 
+/* 部门视角入口条 */
+.perspective-bar{flex:none;display:flex;align-items:center;gap:6px;padding:8px 14px;
+  background:var(--panel);border-bottom:1px solid var(--border);overflow-x:auto;z-index:18;
+  box-shadow:0 2px 10px var(--shadow)}
+.pb-label{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.6px;flex:none;
+  padding-right:6px;border-right:1px solid var(--border);margin-right:2px;white-space:nowrap}
+.pb-btn{flex:none;height:30px;padding:0 11px;border-radius:16px;border:1px solid var(--border);
+  background:var(--panel2);color:var(--text);font-size:12px;cursor:pointer;white-space:nowrap;
+  display:flex;align-items:center;gap:5px;transition:all .16s}
+.pb-btn:hover{border-color:var(--accent2);transform:translateY(-1px)}
+.pb-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;
+  box-shadow:0 2px 10px var(--shadow)}
+.pb-ico{font-size:13px;line-height:1}
+
+/* 视角探索面板 */
+.lens-sub{font-size:11px;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.lens-sec{font-size:10px;color:var(--accent2);font-weight:700;letter-spacing:.4px;
+  margin:9px 0 6px;padding-left:6px;border-left:2px solid var(--accent2)}
+.lens-route{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.lr-node{background:var(--chip);border:1px solid var(--border);border-radius:5px;
+  color:var(--text);font-size:11px;padding:3px 7px;cursor:pointer;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:all .15s}
+.lr-node:hover{border-color:var(--accent);color:var(--accent)}
+.lr-sep{color:var(--muted);font-size:11px}
+.lens-q{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:5px}
+.lens-q li{font-size:11px;color:var(--muted);line-height:1.5}
+.lens-go{width:100%;margin-top:10px;height:30px;border-radius:6px;border:1px solid var(--accent);
+  background:var(--hover);color:var(--accent);font-size:11px;cursor:pointer;transition:all .16s}
+.lens-go:hover{box-shadow:0 2px 10px var(--shadow)}
+
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:4px}

@@ -665,6 +665,7 @@ SUBCATS = [
  ('标准','国家标准',[]),('标准','行业标准',[]),('标准','国际标准',[]),
  ('标准','企业标准',[]),('标准','认证',[]),
  ('安全','危险类型',[]),('安全','防护要求',[]),('安全','试验项目',[]),('安全','受试机型',[]),
+ ('安全','测试方案',[]),('安全','标准条款',[]),('安全','测试流程',[]),
  ('安全','事故案例',[('FailureCase',None)]),
  ('工艺','制造工艺',[]),('工艺','装配工艺',[]),('工艺','检测工艺',[('Equipment',None)]),('工艺','表面处理工艺',[]),
  ('供应链','产业基地',[]),('供应链','原材料供应商',[]),('供应链','零部件供应商',[]),('供应链','代工厂',[]),
@@ -1159,6 +1160,119 @@ for _cname, _pat in CERT_STD_PAT.items():
         if _tn['t'] != 'TestCase': continue
         _s = ' '.join([str(_tn['p'].get('std','')), str(_tn['p'].get('std_version',''))])
         if re.search(_pat, _s.strip(), re.I): add_edge(_cid, '认证试验', _tid)
+
+# ---------------------------------------------------------------- 9.11 company/power-tool-knowledgeBase 增量（测试方案/条款限值/合规流程/品牌官网/外校）
+DEPLOY_KB = os.path.join(os.path.dirname(os.path.dirname(ROOT)), 'company', 'power-tool-knowledgeBase')
+def _load_deploy_js(rel, var):
+    s = open(os.path.join(DEPLOY_KB, rel), encoding='utf-8').read()
+    m = re.search(re.escape(var) + r'\s*=\s*', s)
+    i = m.end() if m else 0
+    j = min(p for p in (s.find('{', i), s.find('[', i)) if p >= 0)
+    return json.JSONDecoder().raw_decode(s[j:])[0]
+_SRC_SOL = 'power-tool-knowledgeBase/methods/data/solutions.js'
+sol_data = _load_deploy_js('methods/data/solutions.js', 'window.KB.solutions')
+
+# 9.11.1 8 步合规测试流程 + 不适用条款说明
+step_ids = []
+for st in sol_data.get('flow', []):
+    sid = add_node(nid('pstep', st['name']), 'ProcessStep', st['name'], '测试流程',
+                   st.get('content',''), props=dict(step=st.get('step',''), source=_SRC_SOL))
+    add_edge(sub_ids[('安全','测试流程')], '归类', sid)
+    add_edge(sid, '归属大类', top_ids['安全'])
+    step_ids.append(sid)
+for a, b in zip(step_ids, step_ids[1:]): add_edge(a, '下一步', b)
+if len(step_ids) > 1 and sol_data.get('not_applicable'):
+    _na = '；'.join(x['content'] for x in sol_data['not_applicable'])
+    nodes[step_ids[1]]['d'] += '；' + _na
+    nodes[step_ids[1]]['p']['not_applicable'] = _na
+
+# 9.11.2 4 套测试方案 → 标准 / 试验项 / 条款限值 / 用例
+testitem_ids = {n['n']: i for i, n in nodes.items() if n['t']=='TestItem'}
+clause_ids = {}
+case_by_src = {n['p'].get('source_id'): i for i, n in nodes.items()
+               if n['t']=='TestCase' and n['p'].get('source_id')}
+std_nodes_all = [(i, n['n']) for i, n in nodes.items() if n['t']=='Standard']
+for sol in sol_data.get('solutions', []):
+    code = sol['code']
+    sid = add_node(nid('solution', code), 'TestSolution', code + ' 测试方案', '测试方案', sol.get('scope',''),
+                   props=dict(code=code, name=sol.get('name',''), scope=sol.get('scope',''), source=_SRC_SOL))
+    add_edge(sub_ids[('安全','测试方案')], '归类', sid)
+    add_edge(sid, '归属大类', top_ids['安全'])
+    _nk = norm_std_key(code)
+    _yr = (re.search(r'-(\d{4})$', _nk) or [None, ''])[1]
+    _base = re.sub(r'-\d{4}$', '', _nk).replace('GB/T', 'GB')
+    for _sid, _sn in std_nodes_all:
+        _snk = norm_std_key(_sn)
+        _syr = (re.search(r'-(\d{4})$', _snk) or [None, ''])[1]
+        if _yr and _syr and _yr != _syr: continue
+        if re.sub(r'-\d{4}$', '', _snk).replace('GB/T', 'GB') == _base:
+            add_edge(sid, '依据标准', _sid); break
+    for it in sol.get('items', []):
+        iname = it['name']
+        tid = testitem_ids.get(iname)
+        if not tid:
+            tid = add_node(nid('testitem', iname), 'TestItem', iname, '试验项目', it.get('desc',''),
+                           props=dict(source=_SRC_SOL))
+            testitem_ids[iname] = tid
+            add_edge(sub_ids[('安全','试验项目')], '归类', tid)
+            add_edge(tid, '归属大类', top_ids['安全'])
+        add_edge(sid, '涵盖试验', tid)
+        if it.get('judgement'):
+            _p = nodes[tid]['p']
+            _p['judgement'] = (str(_p.get('judgement','')) + '；' + it['judgement']).strip('；')
+        if it.get('equipment'):
+            nodes[tid]['p']['required_equipment'] = '；'.join(it['equipment'])
+        for cl in it.get('clauses', []):
+            ckey = cl['clause']
+            cid = clause_ids.get(ckey)
+            if not cid:
+                cid = add_node(nid('clause', ckey), 'Clause', ckey, '标准条款', cl.get('limit',''),
+                               props=dict(clause=ckey, limit=cl.get('limit',''), source=_SRC_SOL))
+                clause_ids[ckey] = cid
+                add_edge(sub_ids[('安全','标准条款')], '归类', cid)
+                add_edge(cid, '归属大类', top_ids['安全'])
+            add_edge(tid, '包含条款', cid)
+        for cs in it.get('cases', []):
+            if cs.get('source_id') in case_by_src:
+                add_edge(tid, '涵盖用例', case_by_src[cs['source_id']])
+
+# 9.11.3 30 个重点品牌官网 / 简介 / 官方商城（补属性，不新增品牌）
+brands_site = _load_deploy_js('assets/data/brands.js', 'window.BRANDS')
+brand_by_name = {}
+for i, n in nodes.items():
+    if n['t']=='Brand':
+        brand_by_name[n['n']] = i
+        if n['p'].get('en'): brand_by_name[n['p']['en']] = i
+_bm = 0
+for b in brands_site:
+    tgt = None
+    for k in [b.get('brand',''), b.get('brand_en','')]:
+        if k and k in brand_by_name: tgt = brand_by_name[k]; break
+    if not tgt and b.get('brand'):
+        cands = [i for nm, i in brand_by_name.items()
+                 if nodes[i]['t']=='Brand' and nm.startswith(b['brand'])]
+        if len(cands)==1: tgt = cands[0]
+    if not tgt: continue
+    _p = nodes[tgt]['p']
+    if b.get('website'): _p['website'] = b['website']
+    if b.get('intro'): _p['intro'] = b['intro']
+    if b.get('mall'): _p['mall'] = b['mall']
+    _bm += 1
+print('品牌官网/简介补齐:', _bm)
+
+# 9.11.4 19 台外校设备标记（按 code 精确匹配现有 125 台设备，不新增实体）
+eq_by_code = {n['p'].get('code'): i for i, n in nodes.items()
+              if n['t']=='Equipment' and n['p'].get('code')}
+eq_data = _load_deploy_js('equipment/data/equipment.js', 'window.KB.equipment')
+_cm = 0
+for c in eq_data.get('calibs', []):
+    if c.get('code') in eq_by_code:
+        _p = nodes[eq_by_code[c['code']]]['p']
+        _p['external_calib'] = '是'
+        if c.get('notice'): _p['calib_notice'] = c['notice']
+        if c.get('month'): _p['calib_month'] = c['month']
+        _cm += 1
+print('设备外校标记:', _cm)
 
 # ---------------------------------------------------------------- 10. 悬空边清理 + 输出
 valid = set(nodes.keys())

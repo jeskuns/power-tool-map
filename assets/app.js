@@ -37,7 +37,28 @@ const TYPE_STYLE = {
   Supplier:    {c:'#fb923c', r:11, s:'circle'},
   TestSolution:{c:'#5eead4', r:13, s:'circle'},
   Clause:      {c:'#c4b5fd', r:9,  s:'circle'},
-  ProcessStep: {c:'#7dd3fc', r:12, s:'diamond'}
+  ProcessStep: {c:'#7dd3fc', r:12, s:'diamond'},
+  DemandTier:  {c:'#fbbf24', r:13, s:'diamond'},
+  SubBrand:    {c:'#7dd3fc', r:9,  s:'circle'},
+  Accessory:   {c:'#fb923c', r:9,  s:'circle'},
+  MeasuringTool:{c:'#94a3b8', r:9, s:'circle'},
+  StructuralForm:{c:'#f59e0b', r:11, s:'diamond'},
+  Transmission:{c:'#fb923c', r:10, s:'circle'},
+  ProtectionStructure:{c:'#f472b6', r:10, s:'circle'},
+  ErgonomicFeature:{c:'#4ade80', r:9, s:'circle'},
+  HazardType:  {c:'#ef4444', r:11, s:'diamond'},
+  ProtectionReq:{c:'#34d399', r:10, s:'circle'},
+  ManufacturingProcess:{c:'#fbbf24', r:10, s:'diamond'},
+  AssemblyProcess:{c:'#fb923c', r:10, s:'circle'},
+  SurfaceProcess:{c:'#facc15', r:9, s:'circle'},
+  OEMFactory:  {c:'#fbbf24', r:12, s:'diamond'},
+  SalesChannel:{c:'#2dd4bf', r:10, s:'circle'},
+  WorkEnvironment:{c:'#67e8f9', r:10, s:'diamond'},
+  OperationStep:{c:'#7dd3fc', r:10, s:'circle'},
+  MaintenanceAction:{c:'#4ade80', r:10, s:'circle'},
+  RepairPlan:  {c:'#6ee7b7', r:10, s:'circle'},
+  ServiceLife: {c:'#f87171', r:9, s:'circle'},
+  CompetitorPair:{c:'#c084fc', r:10, s:'circle'}
 };
 // 三套护眼配色：暗色（柔和墨蓝）/ 亮色（暖米纸）/ 彩色（低饱和莫兰迪）
 const PALETTES = {
@@ -51,7 +72,14 @@ const PALETTES = {
     TopCategory:'#d9a758',SubCategory:'#bfa77c',ProductVariety:'#79aacb',
     Property:'#8ec0aa',ControlFeature:'#a292c9',
     IndustrialBase:'#d9a94e',Supplier:'#c98a5e',
-    TestSolution:'#77b8a8',Clause:'#a48fc4',ProcessStep:'#7aa9c9'
+    TestSolution:'#77b8a8',Clause:'#a48fc4',ProcessStep:'#7aa9c9',
+    DemandTier:'#d9a94e',SubBrand:'#79aacb',Accessory:'#d18a62',MeasuringTool:'#98a6b5',
+    StructuralForm:'#d9a758',Transmission:'#c97f66',ProtectionStructure:'#c98fa8',
+    ErgonomicFeature:'#83b894',HazardType:'#c87a7a',ProtectionReq:'#7cb59c',
+    ManufacturingProcess:'#d0b06c',AssemblyProcess:'#c98a5e',SurfaceProcess:'#cdb36b',
+    OEMFactory:'#d9a94e',SalesChannel:'#6eb2a8',WorkEnvironment:'#82c3cf',
+    OperationStep:'#7aa9c9',MaintenanceAction:'#83b894',RepairPlan:'#8ec0aa',
+    ServiceLife:'#c97b7b',CompetitorPair:'#ae91c4'
   },
   light: {
     Root:'#a8742c',PartGroup:'#b36a45',Part:'#a95f45',Function:'#3d8a9c',Motion:'#4b98a4',
@@ -63,7 +91,14 @@ const PALETTES = {
     TopCategory:'#a8742c',SubCategory:'#977f56',ProductVariety:'#457d9e',
     Property:'#4b8a72',ControlFeature:'#7b6aa8',
     IndustrialBase:'#a8802c',Supplier:'#b06a45',
-    TestSolution:'#4b8a72',Clause:'#7365a6',ProcessStep:'#457d9e'
+    TestSolution:'#4b8a72',Clause:'#7365a6',ProcessStep:'#457d9e',
+    DemandTier:'#a8802c',SubBrand:'#457d9e',Accessory:'#a95f45',MeasuringTool:'#6b7a8a',
+    StructuralForm:'#a8742c',Transmission:'#a95f45',ProtectionStructure:'#a86b85',
+    ErgonomicFeature:'#52875e',HazardType:'#ad5b5b',ProtectionReq:'#4b8a72',
+    ManufacturingProcess:'#9c7a35',AssemblyProcess:'#b06a45',SurfaceProcess:'#9c7d30',
+    OEMFactory:'#a8802c',SalesChannel:'#438a7f',WorkEnvironment:'#4b98a4',
+    OperationStep:'#457d9e',MaintenanceAction:'#52875e',RepairPlan:'#5e9b83',
+    ServiceLife:'#b35e5e',CompetitorPair:'#84659e'
   },
   color: {
     Root:'#d48a6a',PartGroup:'#dd9b72',Part:'#e2b07a',Function:'#6bb8c4',Motion:'#7fc9cf',
@@ -75,7 +110,14 @@ const PALETTES = {
     TopCategory:'#d48a6a',SubCategory:'#c9ac86',ProductVariety:'#7ab0d4',
     Property:'#87c2a5',ControlFeature:'#a796cf',
     IndustrialBase:'#d6ab6e',Supplier:'#dd9b72',
-    TestSolution:'#87c2a5',Clause:'#b3a2d8',ProcessStep:'#7ab0d4'
+    TestSolution:'#87c2a5',Clause:'#b3a2d8',ProcessStep:'#7ab0d4',
+    DemandTier:'#d6ab6e',SubBrand:'#7ab0d4',Accessory:'#dd9b72',MeasuringTool:'#a9b4c0',
+    StructuralForm:'#d48a6a',Transmission:'#e2b07a',ProtectionStructure:'#d994b0',
+    ErgonomicFeature:'#8fbe92',HazardType:'#d78787',ProtectionReq:'#87c2a5',
+    ManufacturingProcess:'#d6b884',AssemblyProcess:'#dd9b72',SurfaceProcess:'#dcc47a',
+    OEMFactory:'#d6ab6e',SalesChannel:'#7cc2b2',WorkEnvironment:'#7fc9cf',
+    OperationStep:'#7ab0d4',MaintenanceAction:'#8fbe92',RepairPlan:'#9ccdb5',
+    ServiceLife:'#d98c8c',CompetitorPair:'#c39ad4'
   }
 };
 const THEME_CANVAS = {
@@ -99,7 +141,14 @@ const TYPE_LABEL = {
   Material:'材料',FailureMode:'失效模式',TopCategory:'顶层类目',SubCategory:'子类目',
   ProductVariety:'产品品种',Property:'功能参数',ControlFeature:'控制功能',
   IndustrialBase:'产业基地',Supplier:'供应商',
-  TestSolution:'测试方案',Clause:'标准条款',ProcessStep:'流程步骤'
+  TestSolution:'测试方案',Clause:'标准条款',ProcessStep:'流程步骤',
+  DemandTier:'需求层级',SubBrand:'子品牌',Accessory:'配件耗材',MeasuringTool:'测量工具',
+  StructuralForm:'结构形式',Transmission:'传动方式',ProtectionStructure:'防护结构',
+  ErgonomicFeature:'人机与外观',HazardType:'危险类型',ProtectionReq:'防护要求',
+  ManufacturingProcess:'制造工艺',AssemblyProcess:'装配工艺',SurfaceProcess:'表面处理工艺',
+  OEMFactory:'代工厂',SalesChannel:'销售渠道',WorkEnvironment:'作业环境',
+  OperationStep:'操作步骤',MaintenanceAction:'维护保养',RepairPlan:'维修方案',
+  ServiceLife:'使用寿命',CompetitorPair:'竞品关系'
 };
 const CORE_TYPES = ['Root','TopCategory','PartGroup','Part','Function','Motion','Principle',
   'SafetyClass','PowerSource','UseDomain','Category','Brand','Company','TestItem','KPDomain',
@@ -127,9 +176,9 @@ async function init(){
   if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
-  fetch('data/images/index.json?v=20261223d').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
+  fetch('data/images/index.json?v=20261223e').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261223d');
+    const resp = await fetch('data/graph.json?v=20261223e');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -238,7 +287,10 @@ const DOWN_RELS = {
   '涉及机型':3,'涉及型号':3,'涉及部件':3,'关联测试项目':3,'包含材料':2,
   '供货':1,'供应部件':1,'配套基地':1,'聚集整机厂':1,'共用供应商':2,
   '总部位于':1,'设厂于':1,'位于':1,'属于失效模式':2,'认证依据':1,'认证试验':2,
-  '下一步':1,'包含条款':2
+  '下一步':1,'包含条款':2,
+  '典型场景':1,'代表制造商':2,'适用标准':2,'配套功能':2,'对应设备':2,'拥有子品牌':1,
+  '防护措施':1,'通过渠道销售':2,'供货渠道':2,'适用工具类别':2,'涉及维护':2,
+  '由试验测定':2,'测量设备':2,'包含试验':2,'竞品一方':2,'竞品另一方':2,'代工品类':2
 };
 const DOWN_CAP = 64;
 function hierarchyChildren(id, offset){
@@ -729,7 +781,7 @@ function getImgSrc(path){
   if(shardCache[shard]) return shardCache[shard][path] || null;
   if(!shardLoading[shard]){
     shardLoading[shard]=true;
-    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223d';
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223e';
     fetch('data/images/'+shardFile)
       .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
       .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});
@@ -1024,7 +1076,8 @@ function propLabel(k){
     website:'官网',mall:'官方商城',intro:'品牌简介',external_calib:'外校',
     calib_notice:'外校通知单',calib_month:'外校月份',judgement:'判定规则',
     required_equipment:'所需设备',not_applicable:'不适用说明',
-    clause:'条款',limit:'限值',scope:'适用范围',step:'步骤序号',name:'名称'};
+    clause:'条款',limit:'限值',scope:'适用范围',step:'步骤序号',name:'名称',
+    scene:'典型场景',manufacturers:'代表制造商',note:'说明'};
   return m[k]||k;
 }
 

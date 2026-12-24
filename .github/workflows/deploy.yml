@@ -18,6 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Graph quality gate
+        run: python _脚本/verify_graph.py
+
       - name: Ensure Pages project exists
         run: npx --yes wrangler@latest pages project create "power-tool-map" --production-branch=main || echo "project exists (ok)"
         env:

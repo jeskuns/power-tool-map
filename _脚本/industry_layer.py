@@ -285,6 +285,64 @@ def apply(nodes, edges):
             parent[i] = p
             rel_to_parent[i] = '层级'
 
+    # ---------------------------------------------------------------- 3.6 消除空壳/重述类目，补齐品类与标准系列层级
+    # (1) 5 个产品工具品种子类目与「功能→作业功能」重述，删除并把语义边改指到新品类子类目
+    REDIR_SUB = {
+        ('产品', '钻孔工具'): ('产品', '钻孔类工具'),
+        ('产品', '切割工具'): ('产品', '切割类工具'),
+        ('产品', '磨削工具'): ('产品', '打磨抛光类工具'),
+        ('产品', '紧固工具'): ('产品', '紧固类工具'),
+        ('产品', '园林工具'): ('产品', '园林类工具'),
+        ('供应链', '人才聚集地'): ('供应链', '产业基地'),
+    }
+    for old_key in REDIR_SUB:
+        oid = sub_ids.get(old_key)
+        if oid and oid in nodes:
+            new_key = REDIR_SUB[old_key]
+            if new_key not in sub_ids:
+                sub_ids[new_key] = add_node('SubCategory', new_key[1], '子类目',
+                                            f'{new_key[0]} → {new_key[1]}')
+                parent[sub_ids[new_key]] = sub_ids.get((old_key[0], '整机')) or top_ids[new_key[0]]
+            nid_new = sub_ids[new_key]
+            for e in edges:
+                if e['s'] == oid: e['s'] = nid_new
+                if e['t'] == oid: e['t'] = nid_new
+            nodes.pop(oid, None); parent.pop(oid, None); sub_ids.pop(old_key, None)
+
+    # (2) 产品→整机 下按 11 个品类建子类目，Category 实体归入对应品类，型号继续挂 Category
+    CAT_SUB = {
+        '钻孔类': '钻孔类工具', '切割类': '切割类工具', '打磨抛光类': '打磨抛光类工具',
+        '紧固类': '紧固类工具', '园林类': '园林类工具', '刨铣类': '刨铣类工具',
+        '清洁类': '清洁类工具', '电池与充电': '电池与充电类', '配件附件': '配件附件类',
+        '其他作业类': '其他作业类', '其他': '其他工具',
+    }
+    for cat_id in by_type.get('Category', []):
+        cn = nodes[cat_id]['n']
+        sname = CAT_SUB.get(cn, cn + '工具')
+        key = ('产品', sname)
+        if key not in sub_ids:
+            sid = add_node('SubCategory', sname, '子类目', f'产品 → 整机 → {sname}')
+            sub_ids[key] = sid
+            parent[sid] = sub_ids[('产品', '整机')]
+        parent[cat_id] = sub_ids[key]
+
+    # (3) 8 个标准系列提升到「标准」大类下，并把对应标准号归入系列（单父，恢复 标准→系列→具体标准 链）
+    SERIES_PAT = [
+        ('GB 3883 系列', ('GB3883',)), ('GB 4343 系列', ('GB4343',)),
+        ('GB 4706 系列', ('GB4706',)), ('IEC 62841 系列', ('IEC62841', 'EN62841')),
+        ('IEC 60745 系列', ('IEC60745', 'EN60745')), ('IEC 61000 系列', ('IEC61000', 'EN61000')),
+        ('CISPR 系列', ('CISPR',)), ('UL 工具系列', ('UL',)),
+    ]
+    for sname, prefixes in SERIES_PAT:
+        sid = next((i for i, n in nodes.items()
+                    if n['t'] == 'SubCategory' and n.get('c') == '标准系列' and n['n'] == sname), None)
+        if not sid: continue
+        parent[sid] = top_ids['标准']
+        for st_id in by_type.get('Standard', []):
+            key = nodes[st_id]['n'].upper().replace('/', '').replace(' ', '')
+            if key.startswith(prefixes):
+                parent[st_id] = sid
+
     # 打破潜在环 + 计算层级等级（自顶向下）
     level = {}
     def calc_level(i, stack):

@@ -198,9 +198,9 @@ async function init(){
   if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
-  fetch('data/images/index.json?v=20261223g').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
+  fetch('data/images/index.json?v=20261224b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261223g');
+    const resp = await fetch('data/graph.json?v=20261224b');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -868,7 +868,7 @@ function getImgSrc(path){
   if(shardCache[shard]) return shardCache[shard][path] || null;
   if(!shardLoading[shard]){
     shardLoading[shard]=true;
-    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223g';
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261224b';
     fetch('data/images/'+shardFile)
       .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
       .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});
@@ -1245,7 +1245,8 @@ function select(id){
     const off=drillOffset[id]||0;
     const next=hierarchyChildren(id,off);
     treeCapped=capBefore; // 保留「叠加邻居」时的未显示计数
-    const left=Math.max(0,treeTotal-off);
+    const allKids=(treeChildren[id]||[]).length+(adj[id]?.out||[]).filter(e=>e.r==='视角入口').length;
+    const left=Math.max(0,allKids-off);
     const sem=(adj[id]?.out||[]).filter(e=>e.r!==HIER_REL&&e.r!=='视角入口').length+
               (adj[id]?.in||[]).filter(e=>e.r!==HIER_REL).length;
     if(left){
@@ -1253,11 +1254,13 @@ function select(id){
       drill.disabled=false;
       drill.onclick=()=>drillDown(id);
     }else if(sem){
-      drill.textContent=`↳ 层级已到末级 · 展开关联（${sem} 条）`;
+      drill.textContent=off
+        ? `✓ 下一级已全部展开（${allKids} 项）· 展开关联（${sem} 条）`
+        : `↳ 层级已到末级 · 展开关联（${sem} 条）`;
       drill.disabled=false;
       drill.onclick=()=>expandNeighbors();
     }else{
-      drill.textContent='● 已是末级，无更细分支';
+      drill.textContent=off ? `✓ 下一级已全部展开（${allKids} 项）` : '● 已是末级，无更细分支';
       drill.disabled=true;
       drill.onclick=null;
     }

@@ -868,7 +868,7 @@ function getImgSrc(path){
   if(shardCache[shard]) return shardCache[shard][path] || null;
   if(!shardLoading[shard]){
     shardLoading[shard]=true;
-    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223e';
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261223g';
     fetch('data/images/'+shardFile)
       .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
       .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});

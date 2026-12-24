@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>电动工具知识图谱</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23191f28'/%3E%3Cpath d='M10 27h8M10 33h8M8 30h6' stroke='%23fbbf24' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='18' y='22' width='28' height='16' rx='4' fill='%23fbbf24'/%3E%3Cpath d='M30 38l-3 14h9l3-14z' fill='%23fbbf24'/%3E%3Crect x='27' y='52' width='12' height='5' rx='1' fill='%2338bdf8'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/style.css?v=20261224c">
+<link rel="stylesheet" href="assets/style.css?v=20261224d">
 </head>
 <body>
 <div id="app">
@@ -50,6 +50,7 @@
         <button type="button" data-theme="color" title="彩色主题">彩色</button>
       </div>
       <button id="btn-reset" title="回到初始视图">⟲ 重置</button>
+      <button id="btn-expand-layers" title="沿骨架逐层生长下一级，直至屏幕可读上限">↳ 逐层展开</button>
       <button id="btn-expand-all" title="展开当前节点的全部邻居">⊕ 展开邻居</button>
       <button id="btn-fit" title="适应画布">⤢ 适应</button>
       <button id="btn-fullscreen" title="切换全屏">⛶ 全屏</button>
@@ -96,12 +97,12 @@
         <div class="panel-h">操作指南</div>
         <ul class="tips">
           <li><b>切换部门视角</b>：顶栏下方 10 个视角入口，每个部门都有专属起点、探索路线与提问</li>
-          <li><b>开屏全量铺开</b>：全部 25,404 个节点与 11 种显示形式一律全量呈现；滚轮放大后标签与图标逐级显现</li>
-          <li><b>切换显示形式</b>：动态图谱 / 树状 / 思维导图 / 鱼骨 / 组织结构 / 括号 / 嵌套 / 旭日 / 金字塔 / 漏斗 / 洋葱圈，同一棵层级树 11 种全量呈现</li>
-          <li><b>手机使用</b>：☰ 打开知识树抽屉，单指拖动/平移、双指捏合缩放、轻点下钻、双击展开、长按退回；详情从底部弹出</li>
-          <li><b>单击节点</b>：沿「层级」逐级聚焦其子树（大类→中类→小类→实体→实例），全部节点始终保留在图中</li>
-          <li><b>双击节点 / ⊕ 展开邻居</b>：高亮它的全部语义关联；<b>右键节点</b>：退回上级全景（不清空节点）</li>
-          <li><b>上方路径</b>：点任一级返回；<b>⤢ 适应</b>：回到全量全景；<b>⟲ 重置</b>：恢复初始视图</li>
+          <li><b>开屏骨架全景</b>：默认铺开约 350 个骨架与代表节点，力导向持续缓慢漂浮；全部 25,404 个节点在图中可生长可达，但单屏保持可读、不糊不卡</li>
+          <li><b>切换显示形式</b>：动态图谱 / 树状 / 思维导图 / 鱼骨 / 组织结构 / 括号 / 嵌套 / 旭日 / 金字塔 / 漏斗 / 洋葱圈，同一棵层级树 11 种呈现</li>
+          <li><b>手机使用</b>：☰ 打开知识树抽屉，单指拖动/平移、双指捏合缩放、轻点下钻、双击展开、长按收起；详情从底部弹出</li>
+          <li><b>单击节点 / ↳ 逐层展开</b>：严格按「层级」逐级生长下一级（大类→中类→小类→实体→实例），已有节点一概保留；屏幕可读上限 400，达到上限后右键收起其他分支或搜索定位</li>
+          <li><b>双击节点 / ⊕ 展开邻居</b>：叠加它的语义邻居自由探索；<b>右键节点</b>：收起该节点长出的分支</li>
+          <li><b>上方路径</b>：点任一级返回；<b>⟲ 重置</b>：回到初始动态图谱</li>
           <li><b>拖拽节点</b>：手动调整位置；<b>拖拽空白</b>：平移画布</li>
           <li><b>滚轮 / ＋－</b>：以指针或画布中心缩放视图</li>
           <li><b>顶部搜索</b>：输入型号、品牌、标准号、知识点后点选跳转</li>
@@ -145,7 +146,7 @@
     </aside>
   </div>
 </div>
-<script src="assets/layouts.js?v=20261224c"></script>
-<script src="assets/app.js?v=20261224c"></script>
+<script src="assets/layouts.js?v=20261224d"></script>
+<script src="assets/app.js?v=20261224d"></script>
 </body>
 </html>

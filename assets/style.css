@@ -128,6 +128,7 @@ body.sidebar-collapsed #sidebar-rail{display:flex}
 .tr-caret.open{color:var(--accent)}
 .tr-caret.empty{opacity:.35}
 .tr-dot{width:7px;height:7px;border-radius:50%;flex:none}
+.tr-ico{width:15px;height:15px;border-radius:4px;flex:none;border:1px solid transparent;background:transparent}
 .tr-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-size:11px;color:var(--text)}
 .tr-cnt{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}

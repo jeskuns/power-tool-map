@@ -188,6 +188,12 @@ let hoverId=null, selectedId=null;
 let dragNode=null, panning=false, lastX=0, lastY=0;
 let raf=null, alpha=1;
 const PREFETCH = 240; // 每节点最多展示的邻居数
+// 全量全景渲染：节点超过阈值即切换为「全坐标布局 + 空间索引 + 位图缓存」，不做 O(n²) 力导向
+const MAX_FORCE = 420;
+const BAKE_SWITCH = 0.32;
+const CELL = 64;
+let FULL=false, layoutCache={}, spatial=null, bake={key:null};
+let iconCache=new Map(), lastFrameAt=0, drawErrors=0;
 
 // ---------- 初始化 ----------
 async function init(){
@@ -198,9 +204,9 @@ async function init(){
   if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
-  fetch('data/images/index.json?v=20261224b').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
+  fetch('data/images/index.json?v=20261224c').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261224b');
+    const resp = await fetch('data/graph.json?v=20261224c');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -272,60 +278,109 @@ function indexGraph(){
   treeOpen=new Set([nidRoot(),...TOP_CATS.map(n=>n.id)]);
 }
 
-// ---------- 视图管理 ----------
+// ---------- 视图管理：开屏即全量铺开全部节点 ----------
 function resetView(){
   const rid=nidRoot();
   tx=0; ty=0; scale=1;
   selectedId=null; document.getElementById('detail').classList.add('hidden');
   treePath=rid?[rid]:[]; treeDepth={}; treeCapped=0; treeTotal=0; drillOffset={}; extraIds=new Set(); drilled={}; crumbHint='';
   try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
-  // 动态模式：根 → 13 大类 → 全部子类目按环带铺开；静态图形态：先铺 13 大类全景，点大类再长子类目
-  visible=new Set();
-  G.nodes.forEach(n=>{
-    if(n.t==='Root'||n.t==='TopCategory') visible.add(n.id);
-    if(layoutMode==='dynamic'&&n.t==='SubCategory') visible.add(n.id);
-  });
+  // 全量铺开：所有节点、11 种显示形式一律入图，不再抽样截断
+  visible=new Set(G.nodes.map(n=>n.id));
+  FULL=visible.size>MAX_FORCE;
   const pv=activePerspective?byId[activePerspective]:null;
-  if(pv){
-    treePath=[rid,pv.id].filter(Boolean);
-    if(layoutMode==='dynamic'){
-      visible.add(pv.id);
-      (pv.p?.entry_ids||[]).forEach(id=>visible.add(id));
-      (pv.p?.route_ids||[]).forEach(id=>visible.add(id));
-    }
-    crumbHint=`${pv.p?.role||pv.n}视角 · 已铺开入口与路线，单击节点逐级下钻`;
-  }
-  trimVisible();
+  if(pv) treePath=[rid,pv.id].filter(Boolean);
   focusId=pv?pv.id:rid;
-  seedPositions();
-  if(rid&&byId[rid]){ byId[rid].x=W/2; byId[rid].y=H/2; }
-  // 13 个大类初始均匀铺开作种子；之后不再锁定，随力导向自由散开
-  placeTopCats();
-  if(pv){ pv.x=W/2; pv.y=H/2+Math.min(W,H)*0.12; }
-  alpha=1; kick();
+  crumbHint=`已全量铺开 ${G.meta.nodes.toLocaleString('en-US')} 个节点 · 单击逐级聚焦，滚轮缩放，⤢ 回到全景`;
+  if(pv) crumbHint=`${pv.p?.role||pv.n}视角 · ${crumbHint}`;
+  if(FULL){
+    applyFullPositions(layoutMode);
+    fitView();
+  }else{
+    seedPositions(); placeTopCats(); alpha=1;
+    setTimeout(fitCore,60);
+  }
+  kick();
   updateCrumb();
-  if(layoutMode==='dynamic') setTimeout(fitCore,60);
-  else setTimeout(()=>applyLayout(layoutMode),60);
 }
 function nidRoot(){ return ROOT_ID; }
 
-function trimVisible(){
-  // 控制初始节点规模：品牌/品类/知识点领域过多时取有代表性的
-  const caps = {Brand:40, Category:11, Company:20, KPDomain:15, TestItem:6};
-  const cnt={};
-  const keep=new Set();
-  // 先保留非受限类型
-  visible.forEach(id=>{
-    const t=byId[id].t;
-    if(!(t in caps)) keep.add(id);
+// 计算并缓存某个形态下全部节点的确定性坐标（与视口大小无关，便于位图缓存）
+function applyFullPositions(mode){
+  if(!window.GraphLayouts) return;
+  if(!layoutCache[mode]) layoutCache[mode]=window.GraphLayouts.compute(mode,layoutInfo());
+  const pos=layoutCache[mode];
+  G.nodes.forEach(n=>{
+    const p=pos[n.id];
+    if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){ n.x=p.x; n.y=p.y; }
+    else { n.x=0; n.y=0; }
+    n.vx=0; n.vy=0;
   });
-  // 受限类型按 say count/连接数排序取前 N
-  Object.keys(caps).forEach(t=>{
-    const ids=[...visible].filter(id=>byId[id].t===t);
-    ids.sort((a,b)=>degree(b)-degree(a));
-    ids.slice(0,caps[t]).forEach(id=>keep.add(id));
+  buildSpatial();
+  bake.key=null;
+}
+// 空间哈希：25404 节点也能 O(1) 命中点击
+function buildSpatial(){
+  spatial=new Map();
+  G.nodes.forEach(n=>{
+    const k=(Math.floor(n.x/CELL))+','+(Math.floor(n.y/CELL));
+    let arr=spatial.get(k); if(!arr){arr=[];spatial.set(k,arr);}
+    arr.push(n.id);
   });
-  visible=keep;
+}
+function spatialNear(x,y,rad){
+  if(!spatial) return [];
+  const c0=Math.floor((x-rad)/CELL), c1=Math.floor((x+rad)/CELL);
+  const r0=Math.floor((y-rad)/CELL), r1=Math.floor((y+rad)/CELL);
+  const out=[];
+  for(let cx=c0;cx<=c1;cx++) for(let cy=r0;cy<=r1;cy++){
+    const arr=spatial.get(cx+','+cy); if(arr) out.push(...arr);
+  }
+  return out;
+}
+// 全量模式位图缓存：一次性把 8.5 万条边 + 2.5 万个节点烘焙到离屏画布，缩放/平移时只做一次 drawImage
+function ensureBake(){
+  const key=layoutMode+'|'+theme;
+  if(bake.key===key&&bake.canvas) return;
+  const pos=layoutCache[layoutMode]; if(!pos) return;
+  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
+  G.nodes.forEach(n=>{ minx=Math.min(minx,n.x);maxx=Math.max(maxx,n.x);miny=Math.min(miny,n.y);maxy=Math.max(maxy,n.y); });
+  const pad=120; minx-=pad;miny-=pad;maxx+=pad;maxy+=pad;
+  const w=maxx-minx, h=maxy-miny;
+  const bs=Math.min(.42, 3600/Math.max(w,h));
+  const cvs=document.createElement('canvas');
+  cvs.width=Math.max(1,Math.ceil(w*bs)); cvs.height=Math.max(1,Math.ceil(h*bs));
+  const b=cvs.getContext('2d');
+  b.scale(bs,bs); b.translate(-minx,-miny);
+  // 连线：按样式批量成一条 path，避免 8.5 万次 stroke()
+  const tc=THEME_CANVAS[theme];
+  // 远景只烘焙单父「层级」骨架线，避免 8.5 万条跨类语义线交织成摩尔纹；放大后自动显示全量连线
+  b.globalAlpha=.55; b.strokeStyle=tc.edge; b.lineWidth=Math.max(1.2,1/bs)*0.65;
+  b.beginPath();
+  G.edges.forEach(e=>{
+    if(e.r!==HIER_REL) return;
+    const a=byId[e.s],d=byId[e.t]; if(!a||!d) return;
+    b.moveTo(a.x,a.y);b.lineTo(d.x,d.y);
+  });
+  b.stroke(); b.globalAlpha=1;
+  // 节点：按类型批量填充，颜色与形状一致
+  const groups={};
+  G.nodes.forEach(n=>{ (groups[n.t]||(groups[n.t]=[])).push(n); });
+  Object.keys(groups).forEach(t=>{
+    const st=TYPE_STYLE[t]||{c:'#888',r:8,s:'circle'};
+    b.fillStyle=st.c; b.beginPath();
+    groups[t].forEach(n=>{
+      const r=bakeRadius(n,st);
+      if(st.s==='diamond'){ b.moveTo(n.x,n.y-r);b.lineTo(n.x+r,n.y);b.lineTo(n.x,n.y+r);b.lineTo(n.x-r,n.y);b.closePath(); }
+      else if(st.s==='star'){
+        for(let i=0;i<10;i++){ const a=i*Math.PI/5-Math.PI/2, rr=i%2?r*0.45:r;
+          const px=n.x+Math.cos(a)*rr,py=n.y+Math.sin(a)*rr; i?b.lineTo(px,py):b.moveTo(px,py); }
+        b.closePath();
+      }else{ b.moveTo(n.x+r,n.y); b.arc(n.x,n.y,r,0,Math.PI*2); }
+    });
+    b.fill();
+  });
+  bake={key,canvas:cvs,scale:bs,x:minx,y:miny,w,h};
 }
 function degree(id){ return (adj[id]?adj[id].in.length+adj[id].out.length:0); }
 function parentOf(id){ const e=(adj[id]?.in||[]).find(x=>x.r===HIER_REL); return e?e.s:null; }
@@ -366,11 +421,21 @@ function updateCrumb(){
     b.onclick=()=>{ const i=treePath.indexOf(b.dataset.id); if(i>=0) drillDown(treePath[i]); };
   });
 }
-// 逐级下钻：把下一级从父节点旁“生长”出来，交给力导向推开；已显示的一概保留
+// 逐级下钻：全量模式=聚焦该节点整棵子树（所有节点始终可见）；精简模式=从父节点旁生长
 function drillDown(id, opts){
   opts=opts||{};
   const rid=nidRoot();
   if(!byId[id]) return 0;
+  if(FULL){
+    treePath=pathToRoot(id);
+    focusId=id;
+    const kids=(treeChildren[id]||[]).length;
+    crumbHint=kids?`全量可见 · 已聚焦「${byId[id].n}」及 ${treeCount[id]-1} 个下级`
+                :'全量可见 · 已定位末级实体，点「展开关联」高亮语义关系';
+    focusBranch(id);
+    select(id); updateCrumb();
+    return 0;
+  }
   // 面包屑路径：根 → 当前节点（仅用于显示，不控制可见集）
   if(!treePath.includes(id)){
     if(treePath.includes(rid)) treePath=treePath.slice(0,treePath.indexOf(rid)+1);
@@ -422,6 +487,12 @@ function anchorFor(parentId,i,total){
 function expandNeighbors(){
   const id=selectedId||treePath[treePath.length-1]||nidRoot();
   if(!byId[id]) return;
+  if(FULL){
+    const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
+    crumbHint=`已高亮「${byId[id].n}」的 ${inc.length} 条关联 · 全量节点始终可见`;
+    updateCrumb(); select(id); kick();
+    return;
+  }
   const n=byId[id];
   if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
     n.x=W/2; n.y=H/2;
@@ -491,6 +562,10 @@ function seedPositions(){
 function expandNode(id, opts){
   opts=opts||{};
   const n=byId[id]; if(!n) return 0;
+  if(FULL){
+    if(opts.focus){ focusId=id; centerOn(id); }
+    return 0;
+  }
   if(n.x===undefined||!isFinite(n.x)||!isFinite(n.y)){
     const a=Math.random()*Math.PI*2, r=60+Math.random()*140;
     n.x=W/2+Math.cos(a)*r; n.y=H/2+Math.sin(a)*r;
@@ -515,6 +590,14 @@ function expandNode(id, opts){
 // 右键收起：优先收起该节点下钻长出的子树，其次收起它的邻居
 function collapseNode(id){
   if(!byId[id]) return;
+  if(FULL){
+    // 全量模式不删节点：沿面包屑退回上级视口，防止误操作「清屏」
+    const p=treePath[treePath.length-2];
+    if(p&&byId[p]){ treePath=pathToRoot(p); focusId=p; focusBranch(p); crumbHint=`已退回「${byId[p].n}」全景 · 节点全量保留`; }
+    else { fitView(); crumbHint='已回到全量全景 · 节点全量保留'; }
+    updateCrumb(); if(selectedId) select(selectedId);
+    return;
+  }
   const kids=drilled[id];
   if(kids && kids.length){
     // 递归收起整棵下钻子树（只删由下钻加入、且没有被别处复用的节点）
@@ -545,14 +628,15 @@ function collapseNode(id){
   if(removed){ alpha=Math.max(alpha,.6); kick(); updateCrumb(); }
 }
 function isPinned(id){
-  // 核心类型始终保留
-  return CORE_TYPES.includes(byId[id]?.t);
+  // 骨架节点始终保留，防止收起操作清空画布
+  const t=byId[id]?.t;
+  return CORE_TYPES.includes(t)||t==='TopCategory'||t==='SubCategory'||t==='Perspective';
 }
 function expandAll(){ expandNeighbors(); }
 
 // ---------- 力导向模拟 ----------
 function tick(){
-  if(layoutMode!=='dynamic') return; // 静态图形态按层级坐标固定，保留双击/点击交互
+  if(FULL || layoutMode!=='dynamic') return; // 全量全景与静态形态按确定性坐标固定，无 O(n²) 力导向
   const ids=[...visible].filter(id=>byId[id]&&isFinite(byId[id].x)&&isFinite(byId[id].y));
   const k = Math.sqrt((W*H)/Math.max(ids.length,1))*0.95;
   const REP = k*k*1.25;
@@ -620,85 +704,167 @@ function tick(){
   if(alpha<0.14) alpha=0.14; // 保底活动量，持续漂浮
 }
 function kick(){ if(!raf) raf=requestAnimationFrame(loop); }
-function loop(){ tick(); draw(); raf=requestAnimationFrame(loop); }
+function loop(){
+  try{
+    const now=performance.now();
+    if(!FULL || now-lastFrameAt>=30){ // 全量模式 30fps 轻微呼吸，兼顾观感与 CPU
+      lastFrameAt=now;
+      tick(); draw();
+    }
+    raf=requestAnimationFrame(loop);
+  }catch(e){
+    raf=null;
+    if(drawErrors++<3) console.warn('图谱渲染已自动恢复：',e);
+    if(Number.isFinite(scale)&&scale>0){ scale=Math.max(.08,Math.min(3,scale)); }
+    else { scale=1; tx=0; ty=0; }
+    bake.key=null;
+    kick();
+  }
+}
 
 // ---------- 绘制 ----------
+function bakeRadius(n,st){
+  const major = n.t==='Root'?2.4:(n.t==='TopCategory'||n.t==='Perspective')?1.55:(n.t==='SubCategory'?1.3:.78);
+  return Math.max(st.r*major, n.t==='Root'?52:(major>1?30:10));
+}
 // 节点世界半径：按屏幕最小尺寸兜底，缩小时根节点与图片节点仍清晰可点
 function nodeRadius(n){
   const st=TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'};
   const active = n.id===selectedId||n.id===hoverId;
+  if(FULL){
+    let r=bakeRadius(n,st);
+    if(imgCache[n.id] && scale>=.35) r=Math.max(r,8/scale);
+    if(active) r*=1.15;
+    return Math.min(Math.max(r,1.2/scale),26/scale);
+  }
   const minPx = n.t==='Root' ? 15 : (st.img ? 8 : 5);
   return Math.max(st.r*(n.id===focusId?1.3:1)*(active?1.15:1), minPx/scale);
+}
+function spatialRect(x0,y0,x1,y1){
+  if(!spatial) return [];
+  const out=[];
+  for(let cx=Math.floor(x0/CELL);cx<=Math.floor(x1/CELL);cx++)
+    for(let cy=Math.floor(y0/CELL);cy<=Math.floor(y1/CELL);cy++){
+      const arr=spatial.get(cx+','+cy); if(arr) out.push(...arr);
+    }
+  return out;
+}
+function drawNode(n,st,tc,active){
+  const id=n.id, r=nodeRadius(n);
+  if(imgCache[id] && st.s==='circle'){
+    const hasPhoto = !!(n.img && imgIndex[n.img]);
+    const isLogo = !hasPhoto || n.t==='Brand';
+    ctx.save();
+    ctx.shadowColor=st.c; ctx.shadowBlur=(active?14:6);
+    ctx.fillStyle=isLogo?tc.imgBg:tc.imgModelBg;
+    ctx.beginPath();ctx.arc(n.x,n.y,r+2,0,Math.PI*2);ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.beginPath();ctx.arc(n.x,n.y,r+2,0,Math.PI*2);ctx.clip();
+    const im=imgCache[id], iw=im.width||1, ih=im.height||1, ratio=iw/ih;
+    if(!hasPhoto || !isLogo || (ratio>0.85 && ratio<1.18)){
+      const side=Math.min(iw,ih), sx=(iw-side)/2, sy=(ih-side)/2;
+      ctx.drawImage(im,sx,sy,side,side,n.x-r-1,n.y-r-1,(r+1)*2,(r+1)*2);
+    }else{
+      const pad=3, max=(r+1)*2-pad*2, sc2=Math.min(max/iw,max/ih);
+      const w=iw*sc2,h=ih*sc2;
+      ctx.drawImage(im,n.x-w/2,n.y-h/2,w,h);
+    }
+    ctx.restore();
+    ctx.strokeStyle=st.c;ctx.lineWidth=(active?2:1.2)/scale;
+    ctx.beginPath();ctx.arc(n.x,n.y,r+1,0,Math.PI*2);ctx.stroke();
+  }else{
+    drawShape(n.x,n.y,r,st,scale,active);
+    if(imgCache[id] && st.s!=='circle'){
+      const d=r*1.05;
+      ctx.drawImage(imgCache[id],n.x-d/2,n.y-d/2,d,d);
+    }
+  }
+  if(active){
+    ctx.strokeStyle=theme==='dark'?'rgba(255,255,255,.9)':tc.labelHi;
+    ctx.lineWidth=1.6/scale;
+    ctx.beginPath();ctx.arc(n.x,n.y,r+5,0,Math.PI*2);ctx.stroke();
+    if(id===selectedId){
+      ctx.strokeStyle=st.c;ctx.lineWidth=1/scale;ctx.globalAlpha=.5;
+      ctx.beginPath();ctx.arc(n.x,n.y,r+9+Math.sin(performance.now()*.004)*2,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+    }
+  }
+}
+function drawFullVector(tc){
+  const vx0=(-tx-120)/scale, vy0=(-ty-120)/scale;
+  const vx1=(W-tx+120)/scale, vy1=(H-ty+120)/scale;
+  // 视口裁剪 + 批量成一条路径
+  ctx.strokeStyle=tc.edge; ctx.lineWidth=Math.max(.8/scale,.6);
+  ctx.beginPath();
+  G.edges.forEach(e=>{
+    const a=byId[e.s],b=byId[e.t]; if(!a||!b) return;
+    if(Math.max(a.x,b.x)<vx0||Math.min(a.x,b.x)>vx1||Math.max(a.y,b.y)<vy0||Math.min(a.y,b.y)>vy1) return;
+    ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+  });
+  ctx.stroke();
+  const ids=spatialRect(vx0,vy0,vx1,vy1);
+  for(const id of ids){
+    const n=byId[id]; if(!n||!visible.has(id)||!isFinite(n.x)||!isFinite(n.y)) continue;
+    drawNode(n,TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'},tc,id===selectedId||id===hoverId);
+  }
+}
+function drawSparse(tc){
+  ctx.globalAlpha = Math.min(1, Math.max(.4, scale*1.4));
+  ctx.strokeStyle=tc.edge; ctx.lineWidth=0.8/scale;
+  ctx.beginPath();
+  G.edges.forEach(e=>{
+    if(layoutMode!=='dynamic'&&e.r==='视角入口') return;
+    if(!visible.has(e.s)||!visible.has(e.t)) return;
+    const a=byId[e.s],b=byId[e.t]; if(!a||!b||a.x===undefined||b.x===undefined) return;
+    ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+  });
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  for(const id of visible){
+    const n=byId[id]; if(!n||n.x===undefined||!isFinite(n.x)||!isFinite(n.y)) continue;
+    drawNode(n,TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'},tc,id===selectedId||id===hoverId);
+  }
+}
+function drawHighlight(tc){
+  const id=selectedId||hoverId; if(!id||!byId[id]) return;
+  const inc=[...(adj[id]?.in||[]),...(adj[id]?.out||[])];
+  ctx.strokeStyle=tc.edgeHi; ctx.lineWidth=1.8/scale; ctx.globalAlpha=.9;
+  ctx.beginPath();
+  for(let i=0;i<inc.length&&i<700;i++){
+    const e=inc[i],a=byId[e.s],b=byId[e.t]; if(!a||!b) continue;
+    ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+  }
+  ctx.stroke();ctx.globalAlpha=1;
+  // 选中/悬停节点置顶重绘，保证在线条之上可见
+  [hoverId,selectedId].forEach(k=>{
+    if(!k||!visible.has(k)||!byId[k]) return;
+    const n=byId[k];
+    drawNode(n,TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'},tc,true);
+  });
 }
 function draw(){
   const tc = THEME_CANVAS[theme];
   ctx.save();
   ctx.clearRect(0,0,W,H);
-  ctx.translate(tx,ty); ctx.scale(scale,scale);
+  // 全量模式轻微呼吸漂浮，无需逐节点力导向
+  const br = FULL?Math.sin(performance.now()*0.00055)*1.4:0;
+  const bs = FULL?Math.cos(performance.now()*0.00043)*1.0:0;
+  ctx.translate(tx+br,ty+bs); ctx.scale(scale,scale);
   if(layoutMode!=='dynamic' && window.GraphLayouts){
+    ctx.globalAlpha=FULL?.30:.70;
     window.GraphLayouts.drawGuides(layoutMode, layoutInfo(), ctx);
+    ctx.globalAlpha=1;
   }
-  // 边：缩小时降低透明度，避免连线糊成一片
-  ctx.globalAlpha = Math.min(1, Math.max(.4, scale*1.4));
-  G.edges.forEach(e=>{
-    if(layoutMode!=='dynamic'&&e.r==='视角入口') return;
-    if(!visible.has(e.s)||!visible.has(e.t)) return;
-    const a=byId[e.s],b=byId[e.t]; if(!a||!b||a.x===undefined||b.x===undefined) return;
-    const hi = (hoverId&&(e.s===hoverId||e.t===hoverId)) || (selectedId&&(e.s===selectedId||e.t===selectedId));
-    ctx.strokeStyle = hi? tc.edgeHi : tc.edge;
-    ctx.lineWidth = (hi?1.8:0.8)/scale;
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-  });
-  ctx.globalAlpha = 1;
-  // 节点
-  const ids=[...visible];
-  for(const id of ids){
-    const n=byId[id]; if(!n||n.x===undefined||!isFinite(n.x)||!isFinite(n.y)) continue;
-    const st=TYPE_STYLE[n.t]||{c:'#888',r:8,s:'circle'};
-    const active = id===selectedId||id===hoverId;
-    const r=nodeRadius(n);
-    // 图片节点（品牌 logo / 型号图 / 类别 SVG 图标）；非圆形保留星形/菱形外轮廓
-    if(imgCache[id] && st.s==='circle'){
-      const hasPhoto = !!(n.img && imgIndex[n.img]);
-      const isLogo = !hasPhoto || n.t==='Brand';
-      ctx.save();
-      ctx.shadowColor=st.c; ctx.shadowBlur=(active?14:6);
-      ctx.fillStyle=isLogo?tc.imgBg:tc.imgModelBg;
-      ctx.beginPath();ctx.arc(n.x,n.y,r+2,0,Math.PI*2);ctx.fill();
-      ctx.shadowBlur=0;
-      ctx.beginPath();ctx.arc(n.x,n.y,r+2,0,Math.PI*2);ctx.clip();
-      const im=imgCache[id], iw=im.width||1, ih=im.height||1, ratio=iw/ih;
-      if(!hasPhoto || !isLogo || (ratio>0.85 && ratio<1.18)){
-        const side=Math.min(iw,ih), sx=(iw-side)/2, sy=(ih-side)/2;
-        ctx.drawImage(im,sx,sy,side,side,n.x-r-1,n.y-r-1,(r+1)*2,(r+1)*2);
-      }else{
-        const pad=3, max=(r+1)*2-pad*2, sc2=Math.min(max/iw,max/ih);
-        const w=iw*sc2,h=ih*sc2;
-        ctx.drawImage(im,n.x-w/2,n.y-h/2,w,h);
-      }
-      ctx.restore();
-      ctx.strokeStyle=st.c;ctx.lineWidth=(active?2:1.2)/scale;
-      ctx.beginPath();ctx.arc(n.x,n.y,r+1,0,Math.PI*2);ctx.stroke();
-    }else{
-      drawShape(n.x,n.y,r,st,scale,active);
-      if(imgCache[id] && st.s!=='circle'){ // 星形/菱形内嵌类别图标徽章
-        const d=r*1.05;
-        ctx.drawImage(imgCache[id],n.x-d/2,n.y-d/2,d,d);
-      }
-    }
-    if(active){
-      ctx.strokeStyle=theme==='dark'?'rgba(255,255,255,.9)':tc.labelHi;
-      ctx.lineWidth=1.6/scale;
-      ctx.beginPath();ctx.arc(n.x,n.y,r+5,0,Math.PI*2);ctx.stroke();
-      if(id===selectedId){ // 选中节点外圈脉冲
-        ctx.strokeStyle=st.c;ctx.lineWidth=1/scale;ctx.globalAlpha=.5;
-        ctx.beginPath();ctx.arc(n.x,n.y,r+9,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
-      }
-    }
-  }
+  if(FULL){
+    if(scale<BAKE_SWITCH){
+      ensureBake();
+      if(bake.canvas) ctx.drawImage(bake.canvas,bake.x,bake.y,bake.w,bake.h);
+      else drawFullVector(tc);
+    }else drawFullVector(tc);
+  }else drawSparse(tc);
+  drawHighlight(tc);
   ctx.restore();
   drawLabels(tc);
-  document.getElementById('zoom-badge').textContent=Math.round(scale*100)+'%';
+  const zb=document.getElementById('zoom-badge'); if(zb) zb.textContent=Math.round(scale*100)+'%';
 }
 // 屏幕空间标签：字号随缩放平滑变化 + 碰撞剔除，杜绝堆叠；根节点优先显示
 function drawLabels(tc){
@@ -712,19 +878,26 @@ function drawLabels(tc){
     if(sx<-80||sx>W+80||sy<-40||sy>H+40) continue;
     const active=id===selectedId||id===hoverId;
     const isRoot=n.t==='Root';
+    if(FULL && !active){
+      // 全量全景分级 LOD：远景只标大类/子类目，放大后逐级显现实体标签
+      if(scale<.22 && n.t!=='TopCategory' && n.t!='SubCategory' && n.t!=='Perspective' && id!==focusId) continue;
+      if(scale<.5 && (n.t==='Model'||n.t==='KnowledgePoint'||n.t==='TestModel')) continue;
+    }
     if(!active&&!isRoot&&n.t!=='TopCategory'&&id!==focusId){
       if(scale<.55&&(n.t==='Model'||n.t==='KnowledgePoint')) continue;
       if(scale<.42&&(n.t==='Standard'||n.t==='TestCase'||n.t==='Equipment')) continue;
     }
     let prio=20+(TYPE_STYLE[n.t]?.r||8);
-    if(active) prio=100; else if(isRoot) prio=95; else if(n.t==='TopCategory') prio=90; else if(id===focusId) prio=80;
+    if(active) prio=100; else if(isRoot) prio=95; else if(n.t==='TopCategory') prio=90;
+    else if(n.t==='Perspective') prio=88; else if(n.t==='SubCategory') prio=84; else if(id===focusId) prio=80;
     cands.push({n,sx,sy,rs,prio,active});
   }
   cands.sort((a,b)=>b.prio-a.prio);
+  const top=cands.slice(0,FULL?500:800);
   const placed=[];
   ctx.save();
   ctx.textAlign='center'; ctx.textBaseline='middle';
-  for(const c of cands){
+  for(const c of top){
     const full=c.n.n||'';
     const label=full.length>14?full.slice(0,13)+'…':full;
     const big=c.active||c.n.t==='Root';
@@ -824,7 +997,28 @@ const ICON_GLYPHS = {
   PatentClue:'<path d="M18 14h20l8 8v28H18z"/><path d="M38 14v8h8M24 34h16M24 42h11"/><circle cx="42" cy="42" r="5"/>',
   PatentDirection:'<path d="M32 11l6 15 16 1-12 10 4 16-14-9-14 9 4-16-12-10 16-1z"/>',
   TalentRole:'<circle cx="32" cy="21" r="8"/><path d="M16 49c0-9 7-15 16-15s16 6 16 15"/><path d="M48 24h8M52 20v8"/>',
-  TalentNote:'<path d="M18 12h20l8 8v32H18z"/><path d="M38 12v8h8M24 30h16M24 38h16M24 46h10"/>'
+  TalentNote:'<path d="M18 12h20l8 8v32H18z"/><path d="M38 12v8h8M24 30h16M24 38h16M24 46h10"/>',
+  DemandTier:'<path d="M14 14h36v8H14zM18 27h28v8H18zM22 40h20v8H22z"/>',
+  SubBrand:'<path d="M32 12l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/><circle cx="32" cy="34" r="4" fill="{{C}}"/>',
+  Accessory:'<path d="M22 16h20l-4 10v20H26V26z"/><path d="M26 40h12M28 22h8"/>',
+  MeasuringTool:'<path d="M14 26h36v12H14zM22 26v6M30 26v9M38 26v6M46 26v9"/><path d="M32 38v12"/>',
+  StructuralForm:'<rect x="14" y="16" width="36" height="12" rx="2"/><rect x="20" y="34" width="24" height="14" rx="2"/><path d="M24 28v6M40 28v6"/>',
+  Transmission:'<circle cx="20" cy="32" r="8"/><circle cx="44" cy="32" r="8"/><path d="M20 24v16M44 24v16M28 32h8"/>',
+  ProtectionStructure:'<path d="M16 20l16-8 16 8v16c0 10-7 16-16 20-9-4-16-10-16-20z"/><path d="M24 32l5 5 11-11"/>',
+  ErgonomicFeature:'<path d="M24 16c-6 0-10 5-10 12v8c0 6 4 10 10 10h8c4 0 6-3 6-7v-8"/><path d="M40 22h8v18h-8"/>',
+  HazardType:'<path d="M32 12l20 36H12z"/><path d="M32 24v11M32 40v2"/>',
+  ProtectionReq:'<path d="M32 11l16 6v15c0 11-7 17-16 20-9-3-16-9-16-20V17z"/><path d="M25 32l5 5 10-11"/>',
+  ManufacturingProcess:'<path d="M14 20h14l4 6h14v22H14z"/><path d="M22 34h16M22 41h10"/>',
+  AssemblyProcess:'<path d="M20 14h24v10H20zM26 24v12M38 24v12M16 40h32v10H16z"/><path d="M32 34v6"/>',
+  SurfaceProcess:'<rect x="16" y="20" width="32" height="24" rx="3"/><path d="M22 30l6 6 6-10 6 10 4-4"/>',
+  OEMFactory:'<path d="M12 46V28l10 6V28l10 6V20h20v26z"/><path d="M44 20V12h-6v8M20 40h4M30 40h4M40 40h4"/>',
+  SalesChannel:'<circle cx="16" cy="32" r="5"/><circle cx="48" cy="18" r="5"/><circle cx="48" cy="46" r="5"/><path d="M21 30l22-10M21 34l22 10"/>',
+  WorkEnvironment:'<path d="M14 42V22h10v20M24 42V16h10v26M34 42V26h16v16M12 46h40"/>',
+  OperationStep:'<circle cx="18" cy="18" r="6"/><circle cx="46" cy="46" r="6"/><path d="M18 24v14a8 8 0 0 0 8 8h14M40 40l6 6-6 6"/>',
+  MaintenanceAction:'<path d="M42 14a11 11 0 0 0-13 13L16 40a5 5 0 0 0 7 7l13-13a11 11 0 0 0 13-13"/><path d="M20 50l-4 4M26 50l-4 4"/>',
+  RepairPlan:'<path d="M16 18h20l8 8v20H16z"/><path d="M36 18v8h8M24 34l4 4 10-10"/>',
+  ServiceLife:'<circle cx="32" cy="34" r="17"/><path d="M32 23v11l8 5M28 10h8"/>',
+  CompetitorPair:'<path d="M32 12l10 10-10 10-10-10zM32 32l10 10-10 10-10-10z"/><path d="M22 22l20 20"/>'
 };
 // 11 个品类专属工具剪影
 const CAT_GLYPHS = {
@@ -849,6 +1043,8 @@ function companyAbbr(name){
 }
 function escXml(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function iconFor(n){
+  const key=(n.t||'?')+'|'+(n.t==='Category'||n.t==='Company'?n.n:'')+'|'+theme+'|'+(TYPE_STYLE[n.t]?.c||'');
+  if(iconCache.has(key)) return iconCache.get(key);
   const st=TYPE_STYLE[n.t]||{c:'#94a3b8'};
   const ink=theme==='dark'?shade(st.c,-.12):shade(st.c,-.22);
   let glyph = n.t==='Category' ? (CAT_GLYPHS[n.n]||ICON_GLYPHS.Category) : (ICON_GLYPHS[n.t]||ICON_GLYPHS.Part);
@@ -858,7 +1054,9 @@ function iconFor(n){
     `<circle cx="32" cy="32" r="29" fill="none" stroke="${st.c}" stroke-width="2" opacity=".45"/>`+
     `<g fill="none" stroke="{{C}}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">`+
     glyph.replace(/\{\{ABBR\}\}/g,abbr)+`</g></svg>`;
-  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.split('{{C}}').join(ink));
+  const uri='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.split('{{C}}').join(ink));
+  iconCache.set(key,uri);
+  return uri;
 }
 // 按需取图片 dataURI：命中分片则返回；未加载则触发分片 fetch 并返回 null（下次重试）
 function getImgSrc(path){
@@ -868,30 +1066,39 @@ function getImgSrc(path){
   if(shardCache[shard]) return shardCache[shard][path] || null;
   if(!shardLoading[shard]){
     shardLoading[shard]=true;
-    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261224b';
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261224c';
     fetch('data/images/'+shardFile)
       .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
       .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});
   }
   return null;
 }
+function loadIcon(id,n){
+  const im=new Image();
+  im.onload=()=>{ imgCache[id]=im; delete imgCache['err_'+id]; kick(); };
+  im.onerror=()=>{ imgCache['err_'+id]=true; };
+  im.src=iconFor(n);                        // 60 类实体各有专属 SVG 图标
+}
 function loadImages(){
-  visible.forEach(id=>{
+  // 全量模式下只按需加载视口附近的图片，避免一次性解码 1.6 万张实图
+  const ids=FULL
+    ? (scale<BAKE_SWITCH
+        ? (selectedId?[selectedId]:[])
+        : spatialRect((-tx-200)/scale,(-ty-200)/scale,(W-tx+200)/scale,(H-ty+200)/scale))
+    : [...visible];
+  for(const id of ids){
     const n=byId[id];
-    if(!n || imgCache[id] || imgCache['err_'+id]) return;
+    if(!n || imgCache[id] || imgCache['err_'+id]) continue;
     const hasPhoto = !!(n.img && imgIndex[n.img]);
-    let src;
     if(hasPhoto){
-      src=getImgSrc(n.img);
-      if(!src) return;                      // 分片尚未就绪，下个周期再试
-    }else{
-      src=iconFor(n);                       // 无实图：按类型 / 品类 / 集团生成 SVG 图标
-    }
-    const im=new Image();
-    im.onload=()=>{imgCache[id]=im;kick();};
-    im.onerror=()=>{imgCache['err_'+id]=true;};
-    im.src=src;
-  });
+      const src=getImgSrc(n.img);
+      if(!src) continue;                    // 分片尚未就绪，下个周期再试
+      const im=new Image();
+      im.onload=()=>{imgCache[id]=im;kick();};
+      im.onerror=()=>{ loadIcon(id,n); };    // 实图损坏时降级为类型 SVG 图标，绝不空白
+      im.src=src;
+    }else loadIcon(id,n);
+  }
 }
 setInterval(loadImages,600);
 
@@ -910,11 +1117,12 @@ function fitView(idsOverride){
   ids.forEach(id=>{const n=byId[id];minx=Math.min(minx,n.x);maxx=Math.max(maxx,n.x);
     miny=Math.min(miny,n.y);maxy=Math.max(maxy,n.y);});
   const w=maxx-minx||1,h=maxy-miny||1;
-  scale=Math.min((W-200)/w,(H-160)/h,2.2); scale=Math.max(scale,.15);
+  scale=Math.min((W-200)/w,(H-160)/h,2.2); scale=Math.max(scale,FULL?.045:.15);
   tx=W/2-(minx+maxx)/2*scale; ty=H/2-(miny+maxy)/2*scale; kick();
 }
-// 初始取景：框住根节点 + 11 类目种子位置，让类目清晰可读（外围节点留给探索）
+// 初始取景：全量模式框住全部节点；精简模式框住根 + 13 大类
 function fitCore(){
+  if(FULL){ fitView(); return; }
   const rid=nidRoot();
   const ids=[rid,...TOP_CATS.map(n=>n.id)].filter(id=>id&&byId[id]?.x!==undefined);
   if(!ids.length){ fitView(); return; }
@@ -923,6 +1131,24 @@ function fitCore(){
     miny=Math.min(miny,n.y);maxy=Math.max(maxy,n.y);});
   const w=maxx-minx||1,h=maxy-miny||1;
   scale=Math.min((W-240)/w,(H-190)/h,1.15); scale=Math.max(scale,.55);
+  tx=W/2-(minx+maxx)/2*scale; ty=H/2-(miny+maxy)/2*scale; kick();
+}
+// 聚焦到某节点的整棵子树（全量可见前提下，用视口缩放实现「逐级下钻」）
+function focusBranch(id){
+  const n=byId[id]; if(!n) return;
+  const ids=[id], stack=[id], seen=new Set([id]);
+  while(stack.length){
+    const cur=stack.pop();
+    (treeChildren[cur]||[]).forEach(k=>{ if(!seen.has(k)){seen.add(k);ids.push(k);stack.push(k);} });
+  }
+  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
+  ids.forEach(k=>{const m=byId[k]; if(!m||!isFinite(m.x))return;
+    minx=Math.min(minx,m.x);maxx=Math.max(maxx,m.x);miny=Math.min(miny,m.y);maxy=Math.max(maxy,m.y);});
+  if(ids.length<=1||minx>maxx){
+    scale=Math.max(scale,.85); centerOn(id); return;
+  }
+  const w=maxx-minx+160,h=maxy-miny+140;
+  scale=Math.max(.06,Math.min(1.6,Math.min((W-80)/w,(H-80)/h)));
   tx=W/2-(minx+maxx)/2*scale; ty=H/2-(miny+maxy)/2*scale; kick();
 }
 function zoomAt(factor,sx,sy){
@@ -934,8 +1160,9 @@ function zoomAt(factor,sx,sy){
 function hitTest(sx,sy){
   const p=screenToWorld(sx,sy);
   let best=null,bd=1e9;
-  for(const id of visible){
-    const n=byId[id]; if(!n||n.x===undefined)continue;
+  const ids=FULL?spatialNear(p.x,p.y,80/scale):[...visible];
+  for(const id of ids){
+    const n=byId[id]; if(!n||n.x===undefined||!visible.has(id)||!isFinite(n.x)||!isFinite(n.y))continue;
     const r=nodeRadius(n)+5/scale;
     const d=(n.x-p.x)**2+(n.y-p.y)**2;
     if(d<r*r && d<bd){bd=d;best=id;}
@@ -979,7 +1206,7 @@ function setPerspective(pid){
 
 // ---------- 全景总览多形态布局 ----------
 function layoutInfo(){
-  return {ids:[...visible], byId, visible, TOP_CATS, rootId:nidRoot(),
+  return {ids:[...visible], byId, visible, TOP_CATS, perspectives:PERSPECTIVES, rootId:nidRoot(),
           treeChildren, treeCount, parentOf, size:{w:W,h:H},
           stroke:(THEME_CANVAS[theme]||{}).edgeHi||'rgba(217,167,88,.45)'};
 }
@@ -994,6 +1221,10 @@ function buildModeBar(){
   });
 }
 function applyLayout(mode){
+  if(FULL){
+    applyFullPositions(mode);
+    fitView(); kick(); draw(); return;
+  }
   if(mode==='dynamic'){
     seedPositions(); placeTopCats(); alpha=1; kick(); setTimeout(fitCore,60); return;
   }
@@ -1006,7 +1237,7 @@ function applyLayout(mode){
   visible.forEach(id=>{ const n=byId[id]; if(n&&!pos[id]&&n.x===undefined){ n.x=0; n.y=0; } });
   alpha=0; kick(); draw(); setTimeout(fitView,40);
 }
-function relayoutIfStatic(){ if(layoutMode!=='dynamic') applyLayout(layoutMode); }
+function relayoutIfStatic(){ if(!FULL && layoutMode!=='dynamic') applyLayout(layoutMode); }
 
 function openSidebar(){ document.body.classList.remove('sidebar-collapsed'); document.body.classList.add('sidebar-open'); setTimeout(resize,60); }
 function closeSidebar(){ document.body.classList.remove('sidebar-open'); setTimeout(resize,60); }
@@ -1189,9 +1420,13 @@ function pathToRoot(id){
 }
 function jumpTo(id){
   treePath=pathToRoot(id);
-  expandNode(id,{focus:true});
-  crumbHint='已定位到搜索结果';
-  select(id); focusId=id; centerOn(id); kick(); updateCrumb();
+  if(FULL){
+    focusId=id;
+    if((treeChildren[id]||[]).length) focusBranch(id);
+    else { scale=Math.max(scale,.72); centerOn(id); }
+  }else expandNode(id,{focus:true});
+  crumbHint='已定位到搜索结果 · 全量节点仍铺开';
+  select(id); focusId=id; if(!FULL) centerOn(id); kick(); updateCrumb();
 }
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
@@ -1206,18 +1441,33 @@ function select(id){
     (TYPE_LABEL[n.t]||n.t) + (lv!=null && n.t!=='Perspective' ? ` · 第 ${lv} 级` : '');
   document.getElementById('detail-name').textContent=n.n||'';
   const imgBox=document.getElementById('detail-img');
-  if(n.img && imgIndex[n.img]){
-    imgBox.classList.remove('icon-mode');
-    const fillImg=()=>{ const src=getImgSrc(n.img); if(src) imgBox.innerHTML=`<img src="${src}" onerror="this.parentNode.style.display='none'">`; };
-    fillImg();
-    if(!imgBox.innerHTML){ // 分片未就绪，短暂轮询等待
-      imgBox.style.display='none';
-      let tries=0; const t=setInterval(()=>{ fillImg(); if(imgBox.innerHTML||++tries>40){clearInterval(t);} },250);
-    }else imgBox.style.display='block';
-  }else{
+  // 图标先行：先显示类型 SVG 图标，实图分片就绪或加载失败都能稳定呈现，绝不空白
+  const showIcon=()=>{
+    if(imgBox.dataset.node===id+'|icon') return;
+    imgBox.dataset.node=id+'|icon';
     imgBox.classList.add('icon-mode');
     imgBox.innerHTML=`<img src="${iconFor(n)}" alt="${esc(TYPE_LABEL[n.t]||n.t)}">`;
     imgBox.style.display='block';
+  };
+  showIcon();
+  if(n.img && imgIndex[n.img]){
+    const showPhoto=()=>{
+      if(imgBox.dataset.node===id+'|photo') return true;
+      const src=getImgSrc(n.img); if(!src) return false;
+      imgBox.dataset.node=id+'|photo';
+      imgBox.classList.remove('icon-mode');
+      imgBox.innerHTML='<img src="'+src+'">';
+      const el=imgBox.querySelector('img');
+      if(el) el.onerror=showIcon;   // 实图损坏立即回退类型图标
+      imgBox.style.display='block';
+      return true;
+    };
+    if(!showPhoto()){
+      let tries=0; const t=setInterval(()=>{
+        if(imgBox.dataset.node!==id+'|icon'&&imgBox.dataset.node!==id+'|photo'){clearInterval(t);return;}
+        if(showPhoto()||++tries>40) clearInterval(t);
+      },250);
+    }
   }
   document.getElementById('detail-desc').textContent=n.d||'';
   // 属性
@@ -1320,6 +1570,7 @@ function applyTheme(name){
     b.classList.toggle('active',b.dataset.theme===name));
   try{ localStorage.setItem('ptm-theme',name); }catch(e){}
   // 清掉 SVG 图标缓存，按新主题重新生成（真实照片/logo 不动）
+  iconCache.clear(); bake.key=null;
   Object.keys(imgCache).forEach(k=>{
     if(!k.startsWith('err_')){
       const n=byId[k];
@@ -1371,7 +1622,7 @@ function renderTreeNode(id, depth){
   let html=`<div class="tr-row${n.id===selectedId?' sel':''}" data-id="${id}" data-depth="${depth}" `+
     `style="padding-left:${6+depth*13}px" title="${esc(n.n)} · ${cnt.toLocaleString('en-US')} 个下级节点">`+
     `<span class="tr-caret${kids.length?'':' empty'}${open?' open':''}" data-toggle="${id}">${kids.length?(open?'▾':'▸'):'·'}</span>`+
-    `<span class="tr-dot" style="background:${color}"></span>`+
+    `<img class="tr-ico" src="${iconFor(n)}" alt="" style="border-color:${color}">`+
     `<span class="tr-name">${esc(n.n)}</span>`+
     `<span class="tr-cnt">${cnt.toLocaleString('en-US')}</span></div>`;
   if(open&&kids.length){
@@ -1392,7 +1643,8 @@ function buildTree(){
     const id=el.dataset.id;
     treeOpen.add(id);
     drillDown(id,{focus:true});
-    buildTree();
+    box.querySelectorAll('.tr-row.sel').forEach(s=>s.classList.remove('sel'));
+    el.classList.add('sel');
     if(window.innerWidth<=820) closeSidebar();
   });
 }

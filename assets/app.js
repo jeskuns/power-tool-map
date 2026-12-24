@@ -200,9 +200,9 @@ async function init(){
   if(window.ResizeObserver) new ResizeObserver(()=>resize()).observe(document.getElementById('canvas-wrap'));
   bindUI();
   // 图片路径索引与图谱数据并行加载（索引仅 0.8MB，不阻塞渲染）
-  fetch('data/images/index.json?v=20261224d').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
+  fetch('data/images/index.json?v=20261224e').then(r=>r.json()).then(m=>{imgIndex=m;}).catch(()=>{});
   try{
-    const resp = await fetch('data/graph.json?v=20261224d');
+    const resp = await fetch('data/graph.json?v=20261224e');
     const total = +(resp.headers.get('Content-Length')||0);
     const ld = document.getElementById('loading');
     if(total && resp.body && resp.body.getReader){
@@ -971,7 +971,7 @@ function getImgSrc(path){
   if(shardCache[shard]) return shardCache[shard][path] || null;
   if(!shardLoading[shard]){
     shardLoading[shard]=true;
-    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261224d';
+    const shardFile = 'shard_'+String(shard).padStart(2,'0')+'.json?v=20261224e';
     fetch('data/images/'+shardFile)
       .then(r=>r.json()).then(m=>{shardCache[shard]=m;kick();})
       .catch(()=>{shardCache[shard]={};}).finally(()=>{delete shardLoading[shard];});
@@ -1210,6 +1210,12 @@ function bindUI(){
     touchState={mode:'none'};
   },{passive:false});
 
+  document.querySelectorAll('.side-tab').forEach(b=>b.onclick=()=>{
+    const tab=b.dataset.tab;
+    document.querySelectorAll('.side-tab').forEach(x=>x.classList.toggle('active',x===b));
+    document.querySelectorAll('.side-pane').forEach(p=>p.classList.toggle('hidden',p.dataset.pane!==tab));
+    document.getElementById('sidebar').scrollTop=0;
+  });
   document.getElementById('btn-sidebar').onclick=toggleSidebar;
   document.getElementById('btn-sidebar-open').onclick=toggleSidebar;
   document.getElementById('sidebar-mask').onclick=closeSidebar;
